@@ -346,6 +346,24 @@ TOOLS: list[types.Tool] = [
             "required": ["key"],
         },
     ),
+    types.Tool(
+        name="get_topic_summary",
+        description=(
+            "The written overview of one topic area of the library: a cited 150-250 word overview, a note per "
+            "subtopic, and the papers to start with. Written by Claude from the papers and cached offline, so no "
+            "model call. Prefer it for 'what do I have on X?' and 'give me the lay of the land on X' before "
+            "ask_library. Citations in the text are Zotero keys in square brackets; the `citations` map gives "
+            "each key's short citation, title and link so you can cite them. Topic names come from list_categories; "
+            "a unique case-insensitive fragment also works."
+        ),
+        inputSchema={
+            "type": "object",
+            "properties": {
+                "topic": {"type": "string", "description": "Topic area name, or a unique fragment of it"},
+            },
+            "required": ["topic"],
+        },
+    ),
     # ── Daily paper discovery ───────────────────────────────────────────────
     types.Tool(
         name="get_new_papers",
@@ -559,6 +577,9 @@ async def handle_tool(name: str, arguments: dict) -> list[types.TextContent]:
     if name == "get_nearest_papers":
         return _handle_get_nearest_papers(arguments)
 
+    if name == "get_topic_summary":
+        return _handle_get_topic_summary(arguments)
+
     # ── Write tool dispatch ──────────────────────────────────────────────
     if name == "add_paper":
         result = zc.create_paper(**arguments)
@@ -630,6 +651,8 @@ def _handle_list_categories() -> list[types.TextContent]:
     index = _load_cached_index()
     if not index:
         return _text("No library index cached. Run `research-admin refresh` first.")
+    from .contents import load_topic_summaries
+    written = load_topic_summaries()
     out = []
     for name, data in sorted(index["categories"].items(),
                              key=lambda x: -len(x[1].get("papers", []))):
@@ -638,6 +661,7 @@ def _handle_list_categories() -> list[types.TextContent]:
             "name": name,
             "summary": data.get("summary", ""),
             "paper_count": len(data.get("papers", [])),
+            "has_topic_summary": name in written,
             "subcategories": [
                 {"name": sn, "paper_count": len(keys)}
                 for sn, keys in sorted(subs.items(), key=lambda kv: -len(kv[1]))
@@ -703,6 +727,70 @@ def _handle_get_nearest_papers(arguments: dict) -> list[types.TextContent]:
             for n in near
         ],
     }
+    return _text(json.dumps(out, indent=2))
+
+
+def _match_topic(wanted: str, names) -> tuple[str | None, list[str]]:
+    """Exact, then case-insensitive, then unique substring match. Returns (name, candidates)."""
+    if wanted in names:
+        return wanted, []
+    low = wanted.strip().lower()
+    exact = [n for n in names if n.lower() == low]
+    if len(exact) == 1:
+        return exact[0], []
+    partial = [n for n in names if low and low in n.lower()]
+    if len(partial) == 1:
+        return partial[0], []
+    return None, partial
+
+
+def _handle_get_topic_summary(arguments: dict) -> list[types.TextContent]:
+    import re
+    from .contents import load_topic_summaries, short_cite, topic_fingerprint
+    from .links import paper_link
+
+    index = _load_cached_index()
+    if not index:
+        return _text("No library index cached. Run `research-admin refresh` first.")
+    categories = index["categories"]
+    name, candidates = _match_topic(arguments["topic"], list(categories))
+    if name is None:
+        if candidates:
+            return _text(f"'{arguments['topic']}' matches several topics: {'; '.join(candidates)}. Pick one.")
+        return _text(f"No topic called '{arguments['topic']}'. Topics: {'; '.join(sorted(categories))}.")
+
+    cat = categories[name]
+    summary = load_topic_summaries().get(name)
+    if not summary:
+        return _text(f"No written summary for '{name}' yet. Run `research-admin contents`. "
+                     f"Short index summary: {cat.get('summary', '')}")
+
+    by_key = {p["key"]: p for c in categories.values() for p in c.get("papers", [])}
+    subs = cat.get("subcategories") or {}
+    texts = [summary.get("overview", "")] + list((summary.get("subtopics") or {}).values())
+    cited = []
+    for t in texts:
+        for group in re.findall(r"\[([^\]]+)\]", t or ""):
+            cited.extend(k.strip() for k in re.split(r"[,;]", group))
+    cited.extend(summary.get("key_papers", []))
+    citations = {k: {"cite": short_cite(by_key[k]), "title": by_key[k].get("title"), "link": paper_link(by_key[k])}
+                 for k in dict.fromkeys(cited) if k in by_key}
+
+    out = {
+        "topic": name,
+        "paper_count": len(cat.get("papers", [])),
+        "generated_at": summary.get("generated_at"),
+        "stale": summary.get("fingerprint") != topic_fingerprint(cat),
+        "overview": summary.get("overview", ""),
+        "subtopics": [
+            {"name": sub, "paper_count": len(subs.get(sub, [])), "note": note}
+            for sub, note in (summary.get("subtopics") or {}).items()
+        ],
+        "start_with": [{"key": k, **citations[k]} for k in summary.get("key_papers", []) if k in citations],
+        "citations": citations,
+    }
+    if out["stale"]:
+        out["note"] = "This summary predates the topic's latest papers. Run `research-admin contents` to refresh it."
     return _text(json.dumps(out, indent=2))
 
 

@@ -269,3 +269,77 @@ class TestGetNearestPapers:
         with patch("research_library.embeddings.load_embeddings", return_value=None):
             result = await handle_tool("get_nearest_papers", {"key": "K1"})
         assert "research-admin embed" in result[0].text
+
+
+# ── get_topic_summary ─────────────────────────────────────────────────────────
+
+@pytest.fixture
+def fake_summaries(fake_index_file, monkeypatch):
+    """A written summary for Regime Switching only, with the current fingerprint."""
+    from research_library import contents
+    index = json.loads(fake_index_file.read_text(encoding="utf-8"))
+    cat = index["categories"]["Regime Switching"]
+    summaries = {"topics": {"Regime Switching": {
+        "overview": "Two strands: hidden Markov models [K1] and thresholds [K2, K3].",
+        "subtopics": {"Hidden Markov": "Smith's model [K1].", "Threshold Models": "Jones [K2]."},
+        "key_papers": ["K1", "K2"],
+        "fingerprint": contents.topic_fingerprint(cat),
+        "generated_at": "2026-02-01T00:00:00+00:00",
+    }}}
+    path = fake_index_file.parent / "topic_summaries.json"
+    path.write_text(json.dumps(summaries), encoding="utf-8")
+    monkeypatch.setattr(contents, "SUMMARIES_PATH", path)
+    return path
+
+
+@pytest.mark.asyncio
+class TestGetTopicSummary:
+    async def test_returns_overview_subtopics_and_citations(self, fake_summaries):
+        from research_library.tools import handle_tool
+        result = await handle_tool("get_topic_summary", {"topic": "Regime Switching"})
+        data = json.loads(result[0].text)
+        assert data["topic"] == "Regime Switching"
+        assert data["paper_count"] == 2
+        assert data["stale"] is False
+        assert "[K1]" in data["overview"]
+        assert [s["name"] for s in data["subtopics"]] == ["Hidden Markov", "Threshold Models"]
+        assert data["subtopics"][0]["paper_count"] == 1
+        assert [p["key"] for p in data["start_with"]] == ["K1", "K2"]
+        # K3 is cited from another topic and still resolves; nothing invented
+        assert set(data["citations"]) == {"K1", "K2", "K3"}
+        assert data["citations"]["K1"] == {"cite": "Smith 2020", "title": "HMM paper",
+                                           "link": "https://doi.org/10.1/a"}
+
+    async def test_fragment_and_case_match(self, fake_summaries):
+        from research_library.tools import handle_tool
+        result = await handle_tool("get_topic_summary", {"topic": "regime"})
+        assert json.loads(result[0].text)["topic"] == "Regime Switching"
+
+    async def test_unknown_topic_lists_topics(self, fake_summaries):
+        from research_library.tools import handle_tool
+        result = await handle_tool("get_topic_summary", {"topic": "Options"})
+        assert "No topic called 'Options'" in result[0].text
+        assert "Risk Premia" in result[0].text
+
+    async def test_topic_without_summary_falls_back(self, fake_summaries):
+        from research_library.tools import handle_tool
+        result = await handle_tool("get_topic_summary", {"topic": "Risk Premia"})
+        assert "research-admin contents" in result[0].text
+        assert "Time-varying risk premia." in result[0].text
+
+    async def test_stale_flag_when_papers_changed(self, fake_summaries, fake_index_file):
+        from research_library.tools import handle_tool
+        index = json.loads(fake_index_file.read_text(encoding="utf-8"))
+        index["categories"]["Regime Switching"]["papers"].append(
+            {"key": "K9", "title": "New paper", "authors": [], "year": "", "abstract": "", "doi": ""})
+        fake_index_file.write_text(json.dumps(index), encoding="utf-8")
+        result = await handle_tool("get_topic_summary", {"topic": "Regime Switching"})
+        data = json.loads(result[0].text)
+        assert data["stale"] is True
+        assert "predates" in data["note"]
+
+    async def test_list_categories_flags_written_summaries(self, fake_summaries):
+        from research_library.tools import handle_tool
+        data = json.loads((await handle_tool("list_categories", {}))[0].text)
+        flags = {c["name"]: c["has_topic_summary"] for c in data}
+        assert flags == {"Regime Switching": True, "Risk Premia": False}

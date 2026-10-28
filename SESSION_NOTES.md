@@ -22,6 +22,10 @@
   the starting paper, then neighbours best first with score, topic, authors, year and link, plus a note
   that similarity is content not citation. 4 tests in `test_semantic_tools.py`; 179 pass. Claude Desktop
   sees it after a restart. README mentions the map, the launcher and the tool.
+- 27 Oct: MCP tool `get_topic_summary` (topic name or unique fragment) returns the cached Contents-page
+  summary: overview, subtopic notes with counts, start-with papers, a `citations` map (key -> cite, title,
+  link) for every bracketed key, and a `stale` flag when the papers changed since it was written.
+  `list_categories` now says `has_topic_summary`. 6 tests; 185 pass. Live: all 19 topics have summaries.
 
 **Why**
 - "A graphical interface that links the research papers": the session notes already named the
@@ -36,7 +40,7 @@
 - The faded-neighbour opacity on hover (0.15) is a guess; may want to be lighter on the dark theme.
 
 **Next**
-- Expose the topic summaries over MCP too, and try `get_nearest_papers` from Claude Desktop.
+- Try `get_topic_summary` and `get_nearest_papers` from Claude Desktop after a restart.
 - Possibly a 2D layout from the embeddings themselves (UMAP) instead of a force layout, if the
   clusters are worth reading spatially.
 
