@@ -21,6 +21,16 @@
 **Next**
 - Past ~2000 papers, split categorisation into batches against a fixed topic list.
 
+**Later the same day: topic list stays fixed on refresh**
+- `build_index` now keeps the cached topics: papers keep their topic, only new papers go to Haiku
+  (`assign_to_categories`, must pick an existing name, falls back to the first topic otherwise),
+  and a topic whose papers are unchanged keeps its summary and subtopics without any model calls. A
+  topic whose papers have all left the library is dropped. `research-admin refresh --retopic` (or no
+  cache) still builds a new topic list. Changed topics get new subtopics, whose names can still
+  change. Topics are never split or added automatically, so use `--retopic` when one gets too big.
+- `tests/test_fixed_topics.py` (6 tests); 191 offline tests pass. `refresh --force` live: 20 topics
+  kept, 0 new papers, 0 model calls.
+
 ## 2026-10-23 — Paper Map and a desktop launcher
 
 **Done**

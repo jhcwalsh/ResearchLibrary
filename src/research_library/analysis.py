@@ -128,39 +128,71 @@ Papers:
     stragglers.extend(p["key"] for p in papers if p["key"] not in assigned_keys)
 
     if stragglers:
-        real_cats = [c for c in categories.keys()]
         straggler_papers = [p for p in papers if p["key"] in stragglers]
-        straggler_lines = "\n".join(
-            f'{p["key"]}: {p["title"]} | {(p["abstract"] or "")[:100]}'
-            for p in straggler_papers
-        )
-        cats_list = "\n".join(f"- {c}" for c in real_cats)
-        rescue_prompt = f"""Assign each paper below to the single best-matching category from this list.
+        for key, cat in assign_to_categories(straggler_papers, list(categories)).items():
+            categories[cat].append(key)
+
+    return categories
+
+
+def assign_to_categories(papers: list[dict], category_names: list[str]) -> dict[str, str]:
+    """
+    Use Claude Haiku to put each paper into one of an existing list of categories.
+    Returns {paper_key: category_name}; every paper gets a name from the list.
+    """
+    if not papers:
+        return {}
+    client = anthropic.Anthropic()
+    paper_lines = "\n".join(
+        f'{p["key"]}: {p["title"]} | {(p["abstract"] or "")[:150].replace(chr(10), " ")}'
+        for p in papers
+    )
+    cats_list = "\n".join(f"- {c}" for c in category_names)
+    prompt = f"""Assign each paper below to the single best-matching category from this list.
+Use the category names exactly as written. Do not invent new categories.
 Return ONLY valid JSON: {{"PAPERKEY": "Category Name", ...}}
 
 Categories:
 {cats_list}
 
 Papers:
-{straggler_lines}"""
-        rescue_response = client.messages.create(
-            model=HAIKU,
-            max_tokens=4000,  # room for thinking as well as the JSON
-            output_config={"effort": "low"},
-            messages=[{"role": "user", "content": rescue_prompt}],
-        )
-        rescue_raw = response_text(rescue_response).strip()
-        if rescue_raw.startswith("```"):
-            rescue_raw = re.sub(r"^```[a-z]*\n?", "", rescue_raw)
-            rescue_raw = re.sub(r"\n?```$", "", rescue_raw)
-        rescue_assignments = json.loads(rescue_raw)
-        for key, cat in rescue_assignments.items():
-            if cat in categories:
-                categories[cat].append(key)
-            else:
-                categories[real_cats[0]].append(key)  # last-resort fallback
+{paper_lines}"""
+    with client.messages.stream(
+        model=HAIKU,
+        max_tokens=64000,  # one JSON line per paper, plus room for thinking
+        output_config={"effort": "low"},
+        messages=[{"role": "user", "content": prompt}],
+    ) as stream:
+        response = stream.get_final_message()
+    raw = response_text(response).strip()
+    if raw.startswith("```"):
+        raw = re.sub(r"^```[a-z]*\n?", "", raw)
+        raw = re.sub(r"\n?```$", "", raw)
+    answer = json.loads(raw)
 
-    return categories
+    known = set(category_names)
+    fallback = category_names[0]  # last resort for a missing or invented name
+    return {
+        p["key"]: answer.get(p["key"]) if answer.get(p["key"]) in known else fallback
+        for p in papers
+    }
+
+
+def carry_over_topics(cached: dict | None, papers: list[dict]) -> tuple[dict[str, list[str]], list[dict]]:
+    """
+    Keep the cached index's topics: each paper already in it stays in its topic.
+    Returns ({topic: [keys of papers still in the library]}, [papers new since the cache]).
+    Every cached topic is listed, even one whose papers have all gone.
+    """
+    current = {p["key"] for p in papers}
+    categories: dict[str, list[str]] = {}
+    seen: set[str] = set()
+    for name, cat in ((cached or {}).get("categories") or {}).items():
+        keys = [p["key"] for p in cat.get("papers", []) if p["key"] in current and p["key"] not in seen]
+        seen.update(keys)
+        categories[name] = keys
+    new_papers = [p for p in papers if p["key"] not in seen]
+    return categories, new_papers
 
 
 # ── Subcategorisation ─────────────────────────────────────────────────────────
@@ -271,9 +303,14 @@ Papers:
 
 # ── Full pipeline ─────────────────────────────────────────────────────────────
 
-def build_index(progress_callback=None) -> dict:
+def build_index(progress_callback=None, retopic: bool = False) -> dict:
     """
     Full pipeline: fetch → deduplicate → categorise → summarise → cache.
+
+    With a cached index and retopic False, the topic list stays fixed: papers keep
+    their topics, only new papers are sorted (into the existing topics), and a topic
+    whose papers did not change keeps its summary and subtopics. retopic=True, or
+    no cache, works out the topic list from scratch.
     progress_callback(message: str) is called at each stage if provided.
     Returns the index dict.
     """
@@ -291,22 +328,39 @@ def build_index(progress_callback=None) -> dict:
     duplicates_removed = len(all_papers) - len(unique)
     progress(f"{len(unique)} unique papers ({duplicates_removed} duplicates removed). Categorising...")
 
-    categories = categorize_papers(unique)
-    progress(f"Identified {len(categories)} categories. Summarising each...")
+    cached = None if retopic else load_cached_index()
+    cached_cats = (cached or {}).get("categories") or {}
+    if cached_cats:
+        categories, new_papers = carry_over_topics(cached, unique)
+        progress(f"Keeping the {len(categories)} existing topics; sorting {len(new_papers)} new papers into them...")
+        for key, cat in assign_to_categories(new_papers, sorted(categories)).items():
+            categories[cat].append(key)
+        emptied = [c for c, keys in categories.items() if not keys]
+        for c in emptied:
+            del categories[c]
+            progress(f"Dropping topic '{c}': none of its papers are left.")
+    else:
+        categories = categorize_papers(unique)
+        progress(f"Identified {len(categories)} categories.")
 
     # Build a key→paper lookup
     paper_by_key = {p["key"]: p for p in unique}
 
     index_categories = {}
     for i, (cat_name, keys) in enumerate(sorted(categories.items())):
-        progress(f"Summarising '{cat_name}' ({i+1}/{len(categories)})...")
         cat_papers = [paper_by_key[k] for k in keys if k in paper_by_key]
-        summary = summarize_category(cat_name, cat_papers)
-
-        subcategories: dict[str, list[str]] = {}
-        if len(cat_papers) >= SUBCATEGORY_THRESHOLD:
-            progress(f"  Subcategorising '{cat_name}' ({len(cat_papers)} papers)...")
-            subcategories = _subcategorize(cat_name, cat_papers)
+        old = cached_cats.get(cat_name)
+        if old and {p["key"] for p in old.get("papers", [])} == set(keys):
+            progress(f"Unchanged '{cat_name}' ({i+1}/{len(categories)}): keeping its summary.")
+            summary = old.get("summary", "")
+            subcategories = old.get("subcategories") or {}
+        else:
+            progress(f"Summarising '{cat_name}' ({i+1}/{len(categories)})...")
+            summary = summarize_category(cat_name, cat_papers)
+            subcategories = {}
+            if len(cat_papers) >= SUBCATEGORY_THRESHOLD:
+                progress(f"  Subcategorising '{cat_name}' ({len(cat_papers)} papers)...")
+                subcategories = _subcategorize(cat_name, cat_papers)
 
         index_categories[cat_name] = {
             "summary": summary,

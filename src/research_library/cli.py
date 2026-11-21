@@ -100,14 +100,16 @@ def cmd_refresh(args, log: logging.Logger) -> int:
             log.info("Status: index is up to date.")
         return 0
 
-    should_rebuild = args.force or cached_count is None or current != cached_count
+    retopic = getattr(args, "retopic", False)
+    should_rebuild = args.force or retopic or cached_count is None or current != cached_count
     if not should_rebuild:
         log.info("Library unchanged — skipping rebuild.")
         return 0
 
-    reason = "forced" if args.force else ("no cache" if cached_count is None else f"{cached_count} -> {current}")
+    reason = ("new topic list" if retopic else "forced" if args.force
+              else ("no cache" if cached_count is None else f"{cached_count} -> {current}"))
     log.info(f"Rebuilding index ({reason})...")
-    index = build_index(progress_callback=log.info)
+    index = build_index(progress_callback=log.info, retopic=retopic)
     log.info(
         f"Index rebuilt: {index['unique_papers']} unique papers, "
         f"{len(index['categories'])} categories, "
@@ -216,6 +218,8 @@ def build_parser() -> argparse.ArgumentParser:
     group = p_refresh.add_mutually_exclusive_group()
     group.add_argument("--force", action="store_true", help="Rebuild unconditionally")
     group.add_argument("--check", action="store_true", help="Only report status")
+    group.add_argument("--retopic", action="store_true",
+                       help="Rebuild and work out the topic list from scratch (topics stay fixed otherwise)")
     p_refresh.set_defaults(func=cmd_refresh)
 
     p_embed = sub.add_parser("embed", help="Compute Voyage embeddings from the cached index")

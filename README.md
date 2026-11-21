@@ -39,7 +39,7 @@ Claude Desktop config (`%APPDATA%\Claude\claude_desktop_config.json`):
 
 | Command | What it does |
 |---|---|
-| `research-admin refresh [--force\|--check]` | Rebuild the library index from Zotero when the paper count changed (Haiku categorises, Sonnet summarises) |
+| `research-admin refresh [--force\|--check\|--retopic]` | Rebuild the library index from Zotero when the paper count changed. The topic list stays fixed: papers keep their topics, Haiku sorts only new papers into the existing ones, and Sonnet re-summarises only topics whose papers changed. `--retopic` works out a new topic list from scratch |
 | `research-admin embed [--force]` | Recompute voyage-finance-2 embeddings from the cached index |
 | `research-admin links` | Regenerate `paper_index.md` |
 | `research-admin contents [--force]` | Write the cited topic summaries for the app's Contents page |
