@@ -1,4 +1,4 @@
-# Session notes
+﻿# Session notes
 
 ## 2026-11-20: Library update, and a fix to categorisation
 
@@ -14,8 +14,9 @@
   for the answer.
 
 **Broken / unsure**
-- The topic list is rebuilt from scratch on every refresh, so topic names can drift between runs,
-  and followed-topic names in discovery may stop matching. Worth checking `get_followed_topics`.
+- The topic list is rebuilt from scratch on every refresh, and the names did change this time (19 old,
+  20 new). Checked: all 20 new topics are followed (nothing was unfollowed). Discovery's saved search
+  queries are stored under the old names, so tomorrow's run writes new ones (a few cheap Haiku calls).
 
 **Next**
 - Past ~2000 papers, split categorisation into batches against a fixed topic list.
