@@ -96,12 +96,15 @@ Return ONLY valid JSON in this exact structure (no markdown, no explanation):
 Papers:
 {listing}"""
 
-    response = client.messages.create(
+    # One JSON line per paper outgrew 16K output tokens at ~750 papers, so stream
+    # (the SDK requires it for large max_tokens) and keep thinking light.
+    with client.messages.stream(
         model=HAIKU,
-        max_tokens=16000,
-        output_config={"effort": "medium"},
+        max_tokens=64000,
+        output_config={"effort": "low"},
         messages=[{"role": "user", "content": prompt}],
-    )
+    ) as stream:
+        response = stream.get_final_message()
 
     raw = response_text(response).strip()
     # Strip markdown fences if present

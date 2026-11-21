@@ -1,5 +1,25 @@
 # Session notes
 
+## 2026-11-20: Library update, and a fix to categorisation
+
+**Done**
+- `research-admin all` failed at categorising: Haiku hit its 16K output cap (`stop_reason: max_tokens`)
+  on 748 papers. `categorize_papers` in `analysis.py` now streams with `max_tokens=64000` and effort
+  `low`. Reran: 832 Zotero items → 748 unique papers, 20 topics, embeddings, `paper_index.md` and
+  all 20 topic summaries rebuilt. 185 offline tests pass.
+
+**Why**
+- The single JSON answer grows by one line per paper, so it was always going to outgrow 16K. The SDK
+  needs streaming for a cap that high. Low effort is enough for labelling papers and leaves more room
+  for the answer.
+
+**Broken / unsure**
+- The topic list is rebuilt from scratch on every refresh, so topic names can drift between runs,
+  and followed-topic names in discovery may stop matching. Worth checking `get_followed_topics`.
+
+**Next**
+- Past ~2000 papers, split categorisation into batches against a fixed topic list.
+
 ## 2026-10-23 — Paper Map and a desktop launcher
 
 **Done**
