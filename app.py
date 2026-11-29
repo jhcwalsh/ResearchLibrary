@@ -1,4 +1,5 @@
 import json
+import os
 import re
 from pathlib import Path
 
@@ -24,6 +25,7 @@ from src.research_library.linkmap import (
     DEFAULT_MIN_SIMILARITY, DEFAULT_NEIGHBOURS, build_link_graph, nearest_papers,
 )
 from src.research_library.mapview import render_map_html
+from src.research_library.access import access_problem
 from src.research_library.discovery import inbox, keep as discovery_keep, store as discovery_store
 
 def load_subcategories(cached_index: dict) -> dict:
@@ -34,6 +36,13 @@ def load_subcategories(cached_index: dict) -> dict:
     }
 
 st.set_page_config(page_title="Research Library", page_icon="📚", layout="wide")
+
+# On the Mini (AUTH_MODE=cloudflare) nothing renders without a verified Cloudflare sign-in.
+_access_problem = access_problem(st.context.headers, os.environ)
+if _access_problem:
+    st.error(_access_problem)
+    st.stop()
+
 st.title("📚 Research Library")
 
 mode = st.sidebar.radio("Mode", ["Contents", "Inbox", "Paper Map", "Search & Ask", "Browse Collections",

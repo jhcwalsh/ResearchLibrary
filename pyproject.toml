@@ -24,6 +24,9 @@ research-admin = "research_library.cli:main"
 
 [project.optional-dependencies]
 pdf = ["pymupdf>=1.27.0"]
+# The Streamlit app. 1.37 is the first release with st.context.headers, which the
+# Cloudflare Access check reads; PyJWT verifies that token.
+app = ["streamlit>=1.37", "pyjwt[crypto]>=2.8"]
 download = []  # requests and beautifulsoup4 are core now: the MCP server fetches PDFs on keep
 dev = ["pytest>=8.0", "pytest-asyncio>=1.0"]
 

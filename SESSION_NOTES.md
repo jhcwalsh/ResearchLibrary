@@ -82,6 +82,12 @@
   refresh does not rebuild everything (`keep.py`). New `research-admin nightly [--dry-run]`:
   refresh, then embed and contents only if it rebuilt, then discover; a failed step does not stop
   the rest, and the exit code says whether any failed (`cli.py`, `tests/test_cli_nightly.py`).
+- Task 2: `src/research_library/access.py`. With `AUTH_MODE=cloudflare` the app verifies the
+  Cloudflare Access token itself (PyJWT, team `lazyeconomist`, the application's AUD tag) and
+  shows nothing without one; any failure, including an unreachable certificate endpoint or a
+  misspelt mode, refuses. Unset or `off` (the PC) is unchanged. New `app` extra in
+  `pyproject.toml` (streamlit>=1.37, pyjwt[crypto]). Checked in Chrome with a second copy on
+  port 8599: only "Not signed in" shows. `tests/test_access.py` signs real tokens (11 tests).
 
 **Next**
 - Finish tasks 2 to 6 of the Mini plan, then cut over when James says deploy.
