@@ -61,7 +61,24 @@
 - Left alone (minor): the "keep" list is not capped and carries full summaries, so a big week
   makes a long email; the recipient address is written to `.cache/refresh_log.txt` (not in git).
 
+**Mini hosting: designed and planned, same day (nothing built yet)**
+- James wants the inbox on his iPhone. Decided with him: the Mini becomes home for the daily run,
+  the inbox, and the Saturday email; the whole Streamlit app is served at
+  papers.lazyeconomist.com behind Cloudflare Access; the PC's inbox (Windows tasks, local Inbox
+  page, Claude Desktop inbox tools) retires and points at the Mini.
+- Keep already writes to Zotero's web API, so a keep on the Mini reaches desktop Zotero by its
+  own sync. No PC-side reconciling is needed.
+- Spec `docs/superpowers/specs/2026-11-28-mini-hosting-design.md` (approved), plan
+  `docs/superpowers/plans/2026-11-28-mini-hosting.md` (7 tasks; task 7 is the cutover and waits
+  for James to say deploy).
+- Found while designing: a keep bumps `unique_papers` but not `total_fetched`, so the next
+  `refresh` thinks the library changed and rebuilds everything. True on the PC today. Task 1.
+- Watch out: the image must install the package editable, or the app and the nightly job would
+  use two different cache folders.
+- Email: James tested `research-admin weekly` for real at 22:38; Gmail accepted it.
+
 **Next**
+- Build tasks 1 to 6 of the Mini plan, then cut over when James says deploy.
 - James: add the three settings to `.env`, then run `research-admin weekly` once to see it land.
 - Monday: check discovery fetched papers again after the holiday.
 
