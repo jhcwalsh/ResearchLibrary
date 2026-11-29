@@ -1,0 +1,71 @@
+"""Tests for the Inbox page helpers: days left, the filtered and grouped view, keep messages."""
+from datetime import date
+
+from research_library.discovery import inbox
+
+TODAY = date(2026, 11, 28)
+
+
+def _c(cid, digest, topic="Risk", fit=0.6, rec="maybe", title="T"):
+    c = {"id": cid, "title": title, "digest": digest, "fit": fit}
+    if topic is not None:
+        c["topic"] = topic
+    if rec is not None:
+        c["recommendation"] = rec
+    return c
+
+
+def test_days_left_counts_down_and_floors_at_zero():
+    assert inbox.days_left("2026-11-28", TODAY) == 14
+    assert inbox.days_left("2026-11-15", TODAY) == 1
+    assert inbox.days_left("2026-11-14", TODAY) == 0
+    assert inbox.days_left("2026-11-01", TODAY) == 0
+
+
+def test_view_groups_by_topic_newest_group_first_then_fit():
+    cands = [_c("a", "2026-11-20", "Risk", 0.5), _c("b", "2026-11-26", "PE", 0.6),
+             _c("c", "2026-11-26", "PE", 0.8), _c("d", "2026-11-14", "Risk", 0.9)]
+    v = inbox.inbox_view(cands, TODAY)
+    assert [t for t, _ in v["groups"]] == ["PE", "Risk"]
+    assert [c["id"] for c in v["groups"][0][1]] == ["c", "b"]
+    assert [c["id"] for c in v["groups"][1][1]] == ["a", "d"]
+    assert v["groups"][1][1][1]["days_left"] == 0
+    assert (v["total"], v["shown"], v["expiring"], v["topics"]) == (4, 4, 1, ["PE", "Risk"])
+
+
+def test_view_filters_leave_totals_alone():
+    cands = [_c("a", "2026-11-20", "Risk", rec="keep"), _c("b", "2026-11-26", "PE", rec="maybe"),
+             _c("c", "2026-11-14", "PE", rec=None)]
+    v = inbox.inbox_view(cands, TODAY, recs={"keep", "none"})
+    assert sorted(c["id"] for _, cs in v["groups"] for c in cs) == ["a", "c"]
+    assert (v["total"], v["shown"], v["expiring"]) == (3, 2, 1)
+    v = inbox.inbox_view(cands, TODAY, topic="PE")
+    assert [t for t, _ in v["groups"]] == ["PE"] and v["shown"] == 2 and v["topics"] == ["PE", "Risk"]
+
+
+def test_view_handles_missing_topic_fit_and_odd_recommendation():
+    cands = [{"id": "x", "title": "T", "digest": "2026-11-27"},
+             _c("y", "2026-11-27", rec="definitely")]
+    v = inbox.inbox_view(cands, TODAY, recs={"none"})
+    assert v["shown"] == 2 and "Unsorted" in v["topics"]
+    assert inbox.inbox_view([], TODAY) == {"total": 0, "expiring": 0, "topics": [], "groups": [], "shown": 0}
+
+
+def test_keep_message_levels_and_wording():
+    base = {"id": "a", "title": "T", "zotero_key": "ZK1", "message": ""}
+    level, text = inbox.keep_message({**base, "status": "kept", "pdf": "attached", "index": "updated"})
+    assert level == "success" and "ZK1" in text and "PDF attached" in text
+    level, text = inbox.keep_message({**base, "status": "kept", "pdf": "not_found", "index": "topic_missing"})
+    assert level == "success" and "no PDF found" in text and "research-admin refresh" in text
+    assert inbox.keep_message({**base, "status": "already_kept", "pdf": "skipped", "index": "skipped"})[0] == "info"
+    assert inbox.keep_message({**base, "status": "already_owned", "pdf": "skipped", "index": "updated"})[0] == "info"
+    level, text = inbox.keep_message({**base, "zotero_key": None, "status": "error", "pdf": "skipped",
+                                      "index": "skipped", "message": "Zotero rejected the item: boom"})
+    assert level == "error" and "boom" in text
+    assert inbox.keep_message({**base, "zotero_key": None, "status": "unknown", "pdf": "skipped",
+                               "index": "skipped", "message": "No candidate with that id."})[0] == "error"
+
+
+def test_clean_title_strips_tags_and_entities():
+    assert inbox.clean_title("Risk in S&amp;P <i>500</i>&nbsp;") == "Risk in S&P 500"
+    assert inbox.clean_title(None) == ""

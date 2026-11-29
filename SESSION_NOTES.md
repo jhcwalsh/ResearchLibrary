@@ -1,5 +1,29 @@
 ﻿# Session notes
 
+## 2026-11-28: Inbox page for the discovery papers
+
+**Done**
+- `src/research_library/discovery/inbox.py`: pure helpers for the page. `inbox_view` filters the
+  pending papers by recommendation and topic, groups them by topic (newest first, then fit) and
+  counts how many expire at the next run; `keep_message` turns a keep result into one sentence;
+  `clean_title` strips HTML tags and entities; `days_left` uses the run's own `EXPIRE_DAYS`.
+- `tests/test_discovery_inbox.py` (6 tests).
+- Spec and plan: `docs/superpowers/specs/2026-11-28-inbox-page-design.md`,
+  `docs/superpowers/plans/2026-11-28-inbox-page.md`.
+
+**Why**
+- The digest was only reachable by asking Claude Desktop "What's new?", so it went unread: 62
+  pending, 115 expired, 15 kept, 7 dismissed on the day. The page calls the same keep and dismiss
+  functions as the Desktop tools, so the two cannot drift.
+
+**Broken / unsure**
+- Papers found before the 20 Nov topic rename carry old topic names. Keeping one files it in
+  Zotero but it only joins the cached index at the next `research-admin refresh`; the page says so.
+- Discovery fetched nothing on 28 Nov and 5 papers on 27 Nov. Probably Thanksgiving; check Monday.
+
+**Next**
+- A Saturday-morning email of what is waiting, designed separately (how it is sent is open).
+
 ## 2026-11-20: Library update, and a fix to categorisation
 
 **Done**
