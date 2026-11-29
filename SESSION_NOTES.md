@@ -77,9 +77,14 @@
   use two different cache folders.
 - Email: James tested `research-admin weekly` for real at 22:38; Gmail accepted it.
 
+**Mini build, same day (code only; nothing deployed)**
+- Task 1: a keep that creates a new Zotero item now raises `total_fetched` too, so the next
+  refresh does not rebuild everything (`keep.py`). New `research-admin nightly [--dry-run]`:
+  refresh, then embed and contents only if it rebuilt, then discover; a failed step does not stop
+  the rest, and the exit code says whether any failed (`cli.py`, `tests/test_cli_nightly.py`).
+
 **Next**
-- Build tasks 1 to 6 of the Mini plan, then cut over when James says deploy.
-- James: add the three settings to `.env`, then run `research-admin weekly` once to see it land.
+- Finish tasks 2 to 6 of the Mini plan, then cut over when James says deploy.
 - Monday: check discovery fetched papers again after the holiday.
 
 ## 2026-11-20: Library update, and a fix to categorisation

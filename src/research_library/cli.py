@@ -7,6 +7,7 @@ Subcommands:
     contents  Write cited topic summaries for the app's Contents page
     discover  Find new arXiv and SSRN papers in followed topics and write the daily digest
     weekly    Email what is waiting in the discovery inbox (Saturday mornings)
+    nightly   Refresh the library if Zotero changed, then run discover (the Mini's daily job)
     download  Attempt to fetch PDFs for items missing attachments
     all       Run refresh, embed, links, contents in order
 
@@ -75,13 +76,18 @@ def _cached_generated_at() -> str | None:
 # ── Subcommands ───────────────────────────────────────────────────────────────
 
 def cmd_refresh(args, log: logging.Logger) -> int:
+    return _refresh(args, log)[0]
+
+
+def _refresh(args, log: logging.Logger) -> tuple[int, bool]:
+    """(exit code, whether the index was rebuilt)."""
     from .analysis import build_index
 
     try:
         current = _get_current_paper_count()
     except Exception as e:
         log.error(f"Could not reach Zotero API: {e}")
-        return 1
+        return 1, False
 
     cached_count = _cached_total()
     cached_at = _cached_generated_at()
@@ -99,13 +105,13 @@ def cmd_refresh(args, log: logging.Logger) -> int:
             log.info(f"Status: {current - cached_count:+d} items since last build — rebuild recommended.")
         else:
             log.info("Status: index is up to date.")
-        return 0
+        return 0, False
 
     retopic = getattr(args, "retopic", False)
     should_rebuild = args.force or retopic or cached_count is None or current != cached_count
     if not should_rebuild:
         log.info("Library unchanged — skipping rebuild.")
-        return 0
+        return 0, False
 
     reason = ("new topic list" if retopic else "forced" if args.force
               else ("no cache" if cached_count is None else f"{cached_count} -> {current}"))
@@ -116,7 +122,7 @@ def cmd_refresh(args, log: logging.Logger) -> int:
         f"{len(index['categories'])} categories, "
         f"{index['duplicates_removed']} duplicates removed."
     )
-    return 0
+    return 0, True
 
 
 def cmd_embed(args, log: logging.Logger) -> int:
@@ -199,6 +205,41 @@ def cmd_weekly(args, log: logging.Logger) -> int:
     return 0
 
 
+def cmd_nightly(args, log: logging.Logger) -> int:
+    """The Mini's daily job: refresh, embed and summarise only after a rebuild, then discover.
+
+    A failed step is logged and the later steps still run; the exit code says whether any failed.
+    """
+    dry = args.dry_run
+    failed = []
+
+    def step(name, fn):
+        try:
+            result = fn()
+        except Exception as e:  # one line in the log, and the remaining steps still get their turn
+            log.error(f"Nightly: {name} failed: {type(e).__name__}: {e}")
+            failed.append(name)
+            return None
+        code = result[0] if isinstance(result, tuple) else result
+        if code:
+            failed.append(name)
+        return result
+
+    refreshed = step("refresh", lambda: _refresh(
+        argparse.Namespace(force=False, check=dry, retopic=False), log))
+    if refreshed and refreshed[0] == 0 and refreshed[1]:
+        step("embed", lambda: cmd_embed(argparse.Namespace(force=True), log))
+        step("contents", lambda: cmd_contents(argparse.Namespace(force=False), log))
+    step("discover", lambda: cmd_discover(
+        argparse.Namespace(days=None, force_queries=False, dry_run=dry), log))
+
+    if failed:
+        log.error(f"Nightly: failed steps: {', '.join(failed)}")
+        return 1
+    log.info("Nightly: done.")
+    return 0
+
+
 def cmd_download(args, log: logging.Logger) -> int:
     from .downloads import download_missing
     try:
@@ -263,6 +304,10 @@ def build_parser() -> argparse.ArgumentParser:
     p_weekly = sub.add_parser("weekly", help="Email what is waiting in the discovery inbox")
     p_weekly.add_argument("--dry-run", action="store_true", help="Print the email and send nothing")
     p_weekly.set_defaults(func=cmd_weekly)
+
+    p_nightly = sub.add_parser("nightly", help="Refresh if Zotero changed, then discover (the Mini's daily job)")
+    p_nightly.add_argument("--dry-run", action="store_true", help="Only check the library and dry-run discover")
+    p_nightly.set_defaults(func=cmd_nightly)
 
     p_download = sub.add_parser("download", help="Try to fetch missing PDFs from Zotero items")
     p_download.add_argument("--download", action="store_true", help="Actually attach PDFs (default is dry-run)")

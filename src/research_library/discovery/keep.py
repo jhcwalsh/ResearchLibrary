@@ -19,10 +19,13 @@ from . import run, scoring, sources, store, summaries
 
 # ── Index and embedding updates ───────────────────────────────────────────────
 
-def append_to_index(paper: dict, topic: str, index_path: Path | None = None) -> str:
+def append_to_index(paper: dict, topic: str, index_path: Path | None = None, new_in_zotero: bool = True) -> str:
     """Put a kept paper at the front of its topic in library_index.json.
 
     Returns "updated", "exists" (key already there), "topic_missing" or "no_index".
+    A paper that is new in Zotero also raises `total_fetched`, the count `refresh`
+    compares with Zotero's, so a keep is not mistaken for a changed library and
+    does not set off a full rebuild.
     """
     path = Path(index_path) if index_path else INDEX_CACHE_PATH
     if not path.exists():
@@ -36,6 +39,8 @@ def append_to_index(paper: dict, topic: str, index_path: Path | None = None) -> 
     record = {k: paper.get(k, "") for k in ("key", "title", "authors", "year", "abstract", "doi", "url")}
     cat["papers"].insert(0, record)
     index["unique_papers"] = int(index.get("unique_papers", 0)) + 1
+    if new_in_zotero and "total_fetched" in index:
+        index["total_fetched"] = int(index["total_fetched"]) + 1
     store.atomic_write_text(path, json.dumps(index, indent=2))
     return "updated"
 
@@ -63,10 +68,11 @@ def append_embedding(key: str, vector: list[float], topic: str, emb_path: Path |
     return True
 
 
-def _fold_into_index(cand: dict, key: str, index_path: Path | None, emb_path: Path | None) -> tuple[str, str]:
+def _fold_into_index(cand: dict, key: str, index_path: Path | None, emb_path: Path | None,
+                     new_in_zotero: bool = True) -> tuple[str, str]:
     """Index and embedding update after the Zotero write; never raises."""
     try:
-        outcome = append_to_index({**cand, "key": key}, cand.get("topic") or "", index_path)
+        outcome = append_to_index({**cand, "key": key}, cand.get("topic") or "", index_path, new_in_zotero)
         if outcome in ("topic_missing", "no_index"):
             return outcome, ""
         has_vector = append_embedding(key, cand.get("vector") or [], cand.get("topic") or "", emb_path)
@@ -159,7 +165,7 @@ def keep_candidates(ids: list[str], attach_pdf: bool = True, root: Path | None =
             except Exception:
                 pdf = "failed"
 
-        index_status, note = _fold_into_index(cand, key, index_path, emb_path)
+        index_status, note = _fold_into_index(cand, key, index_path, emb_path, new_in_zotero=(status == "kept"))
         messages = [m for m in (
             "Already in Zotero (same DOI); folded into the index." if status == "already_owned" else "", note) if m]
         results.append(_result(cid, cand["title"], status, zotero_key=key, pdf=pdf, index=index_status,

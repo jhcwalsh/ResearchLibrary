@@ -210,3 +210,16 @@ def test_lookup_page_reads_citation_meta_and_strips_a_doi_prefix(monkeypatch):
     c = sources.lookup_reference("https://publisher.example/paper", [203])
     assert c["doi"] == "10.1234/abc.5" and c["title"] == "A Page Paper"
     assert c["authors"] == ["Doe, Jane", "Roe, Rick"] and c["published"] == "2026-10-01" and c["abstract"] == "Abs."
+
+
+def test_keep_of_a_new_item_bumps_total_fetched_so_refresh_sees_no_change(tmp_path):
+    idx = tmp_path / "library_index.json"
+    idx.write_text(json.dumps({"total_fetched": 10, "unique_papers": 9,
+                               "categories": {"Risk": {"papers": []}}}), encoding="utf-8")
+    paper = {"key": "K1", "title": "T", "authors": [], "year": "2026"}
+    assert keep.append_to_index(paper, "Risk", idx) == "updated"
+    assert json.loads(idx.read_text(encoding="utf-8"))["total_fetched"] == 11
+    assert keep.append_to_index({**paper, "key": "K2"}, "Risk", idx, new_in_zotero=False) == "updated"
+    assert json.loads(idx.read_text(encoding="utf-8"))["total_fetched"] == 11
+    assert keep.append_to_index(paper, "Risk", idx) == "exists"
+    assert json.loads(idx.read_text(encoding="utf-8"))["total_fetched"] == 11
