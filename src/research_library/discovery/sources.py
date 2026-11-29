@@ -11,7 +11,7 @@ import os
 import re
 import time
 import xml.etree.ElementTree as ET
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from urllib.parse import urlencode
 
 from ..analysis import _title_key
@@ -149,6 +149,15 @@ ARXIV_FIREHOSE = "cat:q-fin.*"
 ARXIV_KEYWORD_CATS = "(cat:q-fin.* OR cat:econ.* OR cat:stat.ML OR cat:cs.LG)"
 SSRN_URL = "https://api.ssrn.com/content/v1/bindings/{binding}/papers?index={index}&count={count}&sort=0"
 OPENALEX_WORKS = "https://api.openalex.org/works"
+# Journals followed whole, by publisher DOI prefix. 10.3905 is Portfolio Management Research
+# (pm-research.com): JPM, Financial Data Science, Fixed Income, Alternative Investments,
+# Investing, Wealth Management, Private Markets Investing, Retirement, Derivatives, Beta
+# Investment Strategies, Impact and ESG Investing. Checked on OpenAlex 29 Nov 2026: listed
+# one to two days after publication, 93% with abstracts. "Practical Applications" is the
+# publisher's digest of articles already in those journals.
+JOURNAL_LAG_DAYS = 3
+JOURNAL_MAX_PAGES = 5
+JOURNAL_SKIP_VENUES = ("Practical Applications",)
 OPENALEX_SELECT = "id,doi,title,publication_date,primary_location,type,authorships,abstract_inverted_index,open_access"
 
 
@@ -237,6 +246,32 @@ def fetch_openalex(topic_queries: dict[str, list[str]], since: date, mailto: str
                   "per_page": 50, "select": OPENALEX_SELECT, "mailto": mailto}
         data = json.loads(_http_get(OPENALEX_WORKS + "?" + urlencode(params)))
         out.extend(parse_openalex_work(w) for w in data.get("results") or [])
+    return out
+
+
+def fetch_journals(doi_prefixes: list[str], since: date, mailto: str,
+                   skip_venues: tuple[str, ...] = JOURNAL_SKIP_VENUES) -> list[dict]:
+    """Everything a publisher's journals put out since `since`, found by DOI prefix on OpenAlex.
+
+    No keywords: the journals are followed whole and the fit score decides what is shown.
+    The window starts JOURNAL_LAG_DAYS early because OpenAlex lists an article a day or two
+    after its publication date, so yesterday's run could not have seen it; anything already
+    offered is dropped later by the ledger.
+    """
+    start = since - timedelta(days=JOURNAL_LAG_DAYS)
+    skip = {v.lower() for v in skip_venues}
+    out: list[dict] = []
+    for prefix in doi_prefixes:
+        cursor = "*"
+        for _ in range(JOURNAL_MAX_PAGES):
+            params = {"filter": f"doi_starts_with:{prefix},from_publication_date:{start.isoformat()}",
+                      "per_page": 200, "cursor": cursor, "select": OPENALEX_SELECT, "mailto": mailto}
+            data = json.loads(_http_get(OPENALEX_WORKS + "?" + urlencode(params)))
+            found = [parse_openalex_work(w) for w in data.get("results") or []]
+            out.extend(c for c in found if c["venue"].lower() not in skip)
+            cursor = (data.get("meta") or {}).get("next_cursor")
+            if not cursor or not found:
+                break
     return out
 
 

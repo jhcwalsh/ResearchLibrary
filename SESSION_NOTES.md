@@ -15,9 +15,18 @@
 - Rehearsals in the container passed (refresh --check, discover --dry-run, weekly --dry-run).
   Three LaunchAgents loaded; the backup ran and wrote 49 files to Dropbox.
 - Runbook (`MacMiniHosting`) has port 8512 and the three jobs.
+- Phone check passed (James); `INBOX_MOVED_URL` is in the PC's `.env`; CLI and local app say the
+  inbox moved. Claude Desktop still needs a full quit and reopen to pick it up.
+- New discovery source "journals": every pm-research.com journal (JPM, JFDS, JFI, JAI and the
+  rest), fetched whole from OpenAlex by DOI prefix 10.3905 (`sources.fetch_journals`,
+  `journal_doi_prefixes` in the follow settings). No login: James asked for his pm-research
+  credentials to be added and that was declined; titles and abstracts are public, the PDF stays
+  behind his subscription. Looks back 3 extra days because OpenAlex lists articles a day or
+  two late; "Practical Applications" digests are left out. 278 tests pass; a live call
+  returned 9 papers for the past week, 8 with abstracts.
 
 **Broken / unsure**
-- Not yet done: James's phone check, and `INBOX_MOVED_URL` in the PC's `.env`. Until that line
+- Earlier today, now done: James's phone check, and `INBOX_MOVED_URL` in the PC's `.env`. Until that line
   is in, the PC's Inbox page still works on a stale copy.
 - `refresh --check` says Zotero has 10 more items than the index, so tonight's 05:30 run will
   rebuild (Haiku sorts the new papers, Sonnet redoes the changed topics). First real run of the

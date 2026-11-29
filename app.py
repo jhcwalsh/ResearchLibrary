@@ -392,7 +392,7 @@ elif mode == "Archive":
         view = inbox.archive_view({**digest, "date": day}, discovery_store.load_ledger(), _date.today())
 
         stats = view["stats"]
-        names = {"arxiv": "arXiv", "ssrn": "SSRN", "openalex": "OpenAlex"}
+        names = {"arxiv": "arXiv", "ssrn": "SSRN", "openalex": "OpenAlex", "journals": "Journals"}
         fetched = " · ".join(f"{names.get(src, src)} {n}" for src, n in (stats.get("fetched") or {}).items())
         bits = ([f"{fetched} fetched"] if fetched else []) + [f"{stats[k]} {k}" for k in ("new", "shown") if k in stats]
         if bits:

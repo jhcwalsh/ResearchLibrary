@@ -25,6 +25,8 @@ DEFAULTS = {
     "unfollowed": [],
     "queries": {},
     "ssrn_bindings": [203],
+    # Publishers whose journals are followed whole, by DOI prefix. 10.3905 = pm-research.com.
+    "journal_doi_prefixes": ["10.3905"],
     # Calibrated on a 3-day window, 16 Oct 2026: papers with abstracts that belonged scored
     # 0.49-0.61 against the library; title-only SSRN papers score higher across the board and
     # the relevant ones sat at 0.78-0.83. See SESSION_NOTES.md.

@@ -22,6 +22,7 @@ DEFAULT_FETCHERS = {
     "arxiv": sources.fetch_arxiv,
     "ssrn": sources.fetch_ssrn,
     "openalex": sources.fetch_openalex,
+    "journals": sources.fetch_journals,
 }
 
 
@@ -84,10 +85,14 @@ def discover(days: int | None = None, force_queries: bool = False, dry_run: bool
         "arxiv": lambda: fetchers["arxiv"](window_from=window_from, window_to=window_to, topic_queries=topic_queries, sleep=sleep),
         "ssrn": lambda: fetchers["ssrn"](bindings=follow.get("ssrn_bindings") or [], since=window_from.date(), sleep=sleep),
         "openalex": lambda: fetchers["openalex"](topic_queries=topic_queries, since=window_from.date(), mailto=mailto),
+        "journals": lambda: fetchers["journals"](doi_prefixes=follow.get("journal_doi_prefixes") or [],
+                                                 since=window_from.date(), mailto=mailto),
     }
     for name, call in calls.items():
-        if name == "openalex" and not mailto:
-            step("  OpenAlex skipped: set UNPAYWALL_EMAIL in .env to identify us to its API")
+        if name not in fetchers:
+            continue
+        if name in ("openalex", "journals") and not mailto:
+            step(f"  {name} skipped: set UNPAYWALL_EMAIL in .env to identify us to OpenAlex's API")
             fetched[name] = 0
             continue
         try:

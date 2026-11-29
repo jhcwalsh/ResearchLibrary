@@ -96,3 +96,31 @@ def test_discover_does_not_overwrite_follow_changes_made_during_the_run(tmp_path
                  index_path=ip, library=library, embed=lambda texts: np.zeros((len(texts), 4), dtype=np.float32), fetchers=fetchers)
     f = store.load_follow(root)
     assert f["unfollowed"] == ["Small"] and f["last_run"] == "2026-10-16T06:30:00"
+
+
+def test_discover_asks_the_followed_journals_and_counts_them(tmp_path, monkeypatch):
+    ip, library = _setup(tmp_path)
+    asked = {}
+
+    def journals(**kw):
+        asked.update(kw)
+        return [_cand("From JPM", source="openalex", arxiv_id="", doi="10.3905/jpm.1")]
+
+    fetchers = {"arxiv": lambda **kw: [], "ssrn": lambda **kw: [], "openalex": lambda **kw: [], "journals": journals}
+    monkeypatch.setattr(run.summaries, "ensure_queries", lambda *a, **k: {"Big": ["q"], "Small": ["q"]})
+    monkeypatch.setenv("UNPAYWALL_EMAIL", "me@example.org")
+    out = run.discover(now=datetime(2026, 11, 29, 5, 30), client=object(), root=tmp_path / "disc", index_path=ip,
+                       library=library, embed=lambda texts: np.array([[1, 0.2, 0, 0] for _ in texts], dtype=np.float32), fetchers=fetchers, dry_run=True)
+    assert asked["doi_prefixes"] == ["10.3905"] and asked["mailto"] == "me@example.org"
+    assert out["fetched"]["journals"] == 1
+
+
+def test_journals_are_skipped_without_a_contact_email(tmp_path, monkeypatch):
+    ip, library = _setup(tmp_path)
+    fetchers = {"arxiv": lambda **kw: [], "ssrn": lambda **kw: [], "openalex": lambda **kw: [],
+                "journals": lambda **kw: _raise(AssertionError("must not be called"))}
+    monkeypatch.setattr(run.summaries, "ensure_queries", lambda *a, **k: {"Big": ["q"], "Small": ["q"]})
+    monkeypatch.delenv("UNPAYWALL_EMAIL", raising=False)
+    out = run.discover(now=datetime(2026, 11, 29, 5, 30), client=object(), root=tmp_path / "disc", index_path=ip,
+                       library=library, embed=lambda texts: np.array([[1, 0.2, 0, 0] for _ in texts], dtype=np.float32), fetchers=fetchers, dry_run=True)
+    assert out["fetched"]["journals"] == 0

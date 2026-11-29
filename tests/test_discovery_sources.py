@@ -122,3 +122,51 @@ def test_fetch_arxiv_retries_once_after_a_failed_request(monkeypatch):
     out = sources.fetch_arxiv(datetime(2026, 10, 14), datetime(2026, 10, 16), {}, pause=3, sleep=waits.append)
     assert len(out) == 2 and len(attempts) == 2 and attempts[0].startswith("https://")
     assert waits and waits[0] >= 3
+
+
+def _work(title, venue, doi="10.3905/jpm.2026.1.001", abstract=True):
+    return {"doi": f"https://doi.org/{doi}", "title": title, "publication_date": "2026-11-26",
+            "primary_location": {"landing_page_url": f"https://doi.org/{doi}", "source": {"display_name": venue}},
+            "authorships": [{"author": {"display_name": "Ada Lovelace"}}],
+            "abstract_inverted_index": {"Breadth": [0], "tested": [1]} if abstract else None, "open_access": {}}
+
+
+def test_fetch_journals_asks_for_the_publisher_prefix_with_a_look_back_for_indexing_lag(monkeypatch):
+    body = json.dumps({"results": [_work("Phantom Diversification", "The Journal of Portfolio Management")]})
+    calls = _fake_http(monkeypatch, {"https://api.openalex.org/works": body})
+    out = sources.fetch_journals(["10.3905"], since=date(2026, 11, 28), mailto="me@example.org")
+    assert "doi_starts_with%3A10.3905" in calls[0] and "mailto=me%40example.org" in calls[0]
+    # OpenAlex lists these a day or two after they are published; without a look-back they are missed.
+    assert "from_publication_date%3A2026-11-25" in calls[0]
+    assert [c["title"] for c in out] == ["Phantom Diversification"]
+    assert out[0]["venue"] == "The Journal of Portfolio Management" and out[0]["doi"] == "10.3905/jpm.2026.1.001"
+    assert out[0]["abstract"] == "Breadth tested" and out[0]["source"] == "openalex"
+
+
+def test_fetch_journals_leaves_out_practical_applications_digests(monkeypatch):
+    body = json.dumps({"results": [_work("Real Paper", "The Journal of Fixed Income", doi="10.3905/jfi.1"),
+                                   _work("Practical Applications of Real Paper", "Practical Applications", doi="10.3905/pa.1")]})
+    _fake_http(monkeypatch, {"https://api.openalex.org/works": body})
+    out = sources.fetch_journals(["10.3905"], since=date(2026, 11, 28), mailto="me@example.org")
+    assert [c["title"] for c in out] == ["Real Paper"]
+
+
+def test_fetch_journals_reads_every_page_and_every_prefix(monkeypatch):
+    seen = []
+
+    def fake(url, headers=None, timeout=30):
+        seen.append(url)
+        page2 = "cursor=abc" in url
+        works = [_work("Second page", "The Journal of Investing", doi="10.3905/joi.2")] if page2 else \
+                [_work("First page", "The Journal of Investing", doi="10.3905/joi.1")]
+        nxt = None if page2 or "10.9999" in url else "abc"
+        return json.dumps({"meta": {"next_cursor": nxt}, "results": works}).encode("utf-8")
+
+    monkeypatch.setattr(sources, "_http_get", fake)
+    out = sources.fetch_journals(["10.3905", "10.9999"], since=date(2026, 11, 28), mailto="me@example.org")
+    assert len(seen) == 3 and [c["title"] for c in out] == ["First page", "Second page", "First page"]
+
+
+def test_fetch_journals_with_no_prefixes_asks_nothing(monkeypatch):
+    calls = _fake_http(monkeypatch, {})
+    assert sources.fetch_journals([], since=date(2026, 11, 28), mailto="me@example.org") == [] and calls == []

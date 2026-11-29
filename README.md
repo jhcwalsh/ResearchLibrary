@@ -52,7 +52,9 @@ Every command logs to `.cache/refresh_log.txt`.
 ## Daily paper discovery
 
 Each morning `research-admin discover` searches arXiv (all of q-fin plus keyword searches),
-SSRN's finance working-paper feed and OpenAlex for papers posted since the last run, drops anything
+SSRN's finance working-paper feed, OpenAlex, and every journal from Portfolio Management Research
+(pm-research.com: JPM, Financial Data Science, Fixed Income and the rest, found on OpenAlex by
+the publisher's DOI prefix, no login needed) for papers posted since the last run, drops anything
 the library owns, scores each candidate against the library's embeddings, picks about three per
 followed topic, has Haiku summarise them, and writes a digest under `.cache/discovery/`. Nothing is
 added to Zotero by the run.
