@@ -1,5 +1,35 @@
 ﻿# Session notes
 
+## 2026-11-29: Live on the Mini
+
+**Done**
+- Pushed master; cloned to `~/apps/papers` on the Mini; image built first time; container
+  `papers` up on 127.0.0.1:8512 (cache path, Pacific clock and sign-in refusal all checked).
+- Cloudflare (driven in James's browser at his request): Access application `papers` with an
+  email Allow policy `papers-me`; tunnel route papers.lazyeconomist.com to localhost:8512.
+  Without a login every path, including `/_stcore/*`, redirects to the Cloudflare sign-in.
+- Mini `.env` copied from the PC by James, plus team domain, public URL and the AUD tag.
+  `.jobs.env` uses the same ntfy topic as the other Mini jobs.
+- PC tasks "ResearchLibrary Discover" and "Weekly" disabled. `.cache` copied over with the
+  container stopped: 49 files, ledger identical (44 pending, 25 kept, 7 dismissed, 123 expired).
+- Rehearsals in the container passed (refresh --check, discover --dry-run, weekly --dry-run).
+  Three LaunchAgents loaded; the backup ran and wrote 49 files to Dropbox.
+- Runbook (`MacMiniHosting`) has port 8512 and the three jobs.
+
+**Broken / unsure**
+- Not yet done: James's phone check, and `INBOX_MOVED_URL` in the PC's `.env`. Until that line
+  is in, the PC's Inbox page still works on a stale copy.
+- `refresh --check` says Zotero has 10 more items than the index, so tonight's 05:30 run will
+  rebuild (Haiku sorts the new papers, Sonnet redoes the changed topics). First real run of the
+  job on the Mini; cost not measured yet.
+- The PC's last three runs fetched almost nothing from arXiv and SSRN (holiday weekend?); the
+  Mini's rehearsal also got 0 from both. Check Monday.
+- The Mini runs Streamlit 1.67, the PC 1.41; pages not yet looked at on the Mini with a login.
+
+**Next**
+- James: add the PC line, restart Claude Desktop, do the phone check.
+- Monday: read `~/apps/papers/logs/daily.log` for the first nightly run and its cost.
+
 ## 2026-11-28 (later): The app is ready for the Mini, not yet deployed
 
 **Done**
