@@ -113,7 +113,8 @@ def render_inbox_card(cand: dict, papers_by_key: dict):
     """One pending paper: what the Claude Desktop card shows, plus Keep and Dismiss."""
     with st.container(border=True):
         title = md_safe(inbox.clean_title(cand.get("title")) or "Untitled").replace("[", "(").replace("]", ")")
-        st.markdown(f"**[{title}]({cand['url']})**" if cand.get("url") else f"**{title}**")
+        url = inbox.safe_url(cand.get("url"))
+        st.markdown(f"**[{title}]({url})**" if url else f"**{title}**")
 
         facts = [short_cite(cand), cand.get("venue") or cand.get("source", ""), cand.get("published", "")]
         if cand.get("fit") is not None:
@@ -331,12 +332,13 @@ elif mode == "Inbox":
         if view["shown"]:
             st.divider()
             shown_ids = [c["id"] for _, cards in view["groups"] for c in cards]
-            sure = st.checkbox(f"Yes, dismiss all {len(shown_ids)} shown", key="inbox_dismiss_sure")
+            # The tick belongs to this exact list: change a filter and it has to be given again.
+            sure = st.checkbox(f"Yes, dismiss all {len(shown_ids)} shown",
+                               key=f"inbox_dismiss_sure_{inbox.selection_key(shown_ids)}")
             if st.button("Dismiss everything shown", disabled=not sure):
                 done = discovery_keep.dismiss_candidates(shown_ids)
                 count = sum(1 for r in done if r["status"] == "dismissed")
                 st.session_state["inbox_messages"] = [("info", f"Dismissed {count} papers.")]
-                del st.session_state["inbox_dismiss_sure"]
                 st.rerun()
         else:
             st.caption("No pending paper matches those filters.")

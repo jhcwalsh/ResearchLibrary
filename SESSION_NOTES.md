@@ -28,6 +28,14 @@
   Zotero but it only joins the cached index at the next `research-admin refresh`; the page says so.
 - Discovery fetched nothing on 28 Nov and 5 papers on 27 Nov. Probably Thanksgiving; check Monday.
 
+**After review, same day**
+- Three fixes from an independent review, each with a test (213 pass): a paper sent in again
+  after the run listed it no longer shows twice (it would have crashed the page with a duplicate
+  button key); brackets and spaces in a paper's URL no longer break the title link; the
+  "dismiss all" tick is tied to the exact list shown, so it cannot survive a filter change.
+- Left alone (minor): a summary containing markdown renders as markdown; a paper with no authors
+  shows its raw title in the facts line; the button click handlers have no test.
+
 **Next**
 - A Saturday-morning email of what is waiting, designed separately (how it is sent is open).
 

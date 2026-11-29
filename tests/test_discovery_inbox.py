@@ -69,3 +69,26 @@ def test_keep_message_levels_and_wording():
 def test_clean_title_strips_tags_and_entities():
     assert inbox.clean_title("Risk in S&amp;P <i>500</i>&nbsp;") == "Risk in S&P 500"
     assert inbox.clean_title(None) == ""
+
+
+def test_view_shows_a_paper_listed_twice_only_once_keeping_the_later_copy():
+    cands = [_c("a", "2026-11-27", title="from the run"), _c("b", "2026-11-27"),
+             _c("a", "2026-11-27", title="sent in again")]
+    v = inbox.inbox_view(cands, TODAY)
+    cards = [c for _, cs in v["groups"] for c in cs]
+    assert (v["total"], v["shown"]) == (2, 2)
+    assert sorted(c["id"] for c in cards) == ["a", "b"]
+    assert [c["title"] for c in cards if c["id"] == "a"] == ["sent in again"]
+
+
+def test_safe_url_escapes_what_would_end_a_markdown_link():
+    assert inbox.safe_url("https://x.org/Foo_(bar) baz") == "https://x.org/Foo_%28bar%29%20baz"
+    assert inbox.safe_url("https://papers.ssrn.com/sol3/papers.cfm?abstract_id=7720819") == \
+        "https://papers.ssrn.com/sol3/papers.cfm?abstract_id=7720819"
+    assert inbox.safe_url(None) == ""
+
+
+def test_selection_key_changes_when_the_shown_papers_change():
+    assert inbox.selection_key(["a", "b"]) == inbox.selection_key(["b", "a"])
+    assert inbox.selection_key(["a", "b"]) != inbox.selection_key(["a", "b", "c"])
+    assert inbox.selection_key([]) != inbox.selection_key(["a"])

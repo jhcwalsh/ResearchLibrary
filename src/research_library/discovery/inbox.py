@@ -3,6 +3,7 @@
 `inbox_view` filters, groups and orders what `store.pending_candidates` returns;
 `keep_message` turns one `keep.keep_candidates` result into a sentence for the page.
 """
+import hashlib
 import html
 import re
 from datetime import date
@@ -33,12 +34,24 @@ def clean_title(title: str | None) -> str:
     return text.replace("\xa0", " ").strip()
 
 
+def safe_url(url: str | None) -> str:
+    """A URL that cannot end a markdown link early: spaces and brackets are percent-encoded."""
+    return (url or "").strip().replace(" ", "%20").replace("(", "%28").replace(")", "%29")
+
+
+def selection_key(ids: list[str]) -> str:
+    """Short stable key for a set of papers, so a confirm tick cannot outlive the list it was for."""
+    return hashlib.sha1(",".join(sorted(ids)).encode("utf-8")).hexdigest()[:10]
+
+
 def inbox_view(cands: list[dict], today: date, recs: set[str] | None = None, topic: str | None = None) -> dict:
     """Counts for the whole inbox, plus the filtered cards grouped by topic.
 
     Groups run newest paper first; inside a group, newest digest then best fit.
     """
-    cards = [{**c, "days_left": days_left(c["digest"], today)} for c in cands]
+    # A paper sent in again after the run listed it appears twice; the later copy is the newer one.
+    unique = {c["id"]: c for c in cands}
+    cards = [{**c, "days_left": days_left(c["digest"], today)} for c in unique.values()]
     shown = [c for c in cards
              if (recs is None or rec_of(c) in recs) and (topic is None or _topic_of(c) == topic)]
 
