@@ -1,118 +1,69 @@
 ﻿# Session notes
 
-## 2026-11-28: Inbox page for the discovery papers
+## 2026-11-28 (later): The app is ready for the Mini, not yet deployed
 
 **Done**
-- `src/research_library/discovery/inbox.py`: pure helpers for the page. `inbox_view` filters the
-  pending papers by recommendation and topic, groups them by topic (newest first, then fit) and
-  counts how many expire at the next run; `keep_message` turns a keep result into one sentence;
-  `clean_title` strips HTML tags and entities; `days_left` uses the run's own `EXPIRE_DAYS`.
-- `tests/test_discovery_inbox.py` (6 tests). 210 offline tests pass.
-- `app.py`: new "Inbox" mode, second in the sidebar. Header count, recommendation and topic
-  filters, a bordered card per paper (`render_inbox_card`) with Keep and Dismiss, and "Dismiss
-  everything shown" behind a confirm tick. README has a line on it.
-- Checked in Chrome: 62 pending, 10 expiring at the next run, cards grouped by topic, an SSRN
-  title with `&amp;` shows as "S&P".
-- Spec and plan: `docs/superpowers/specs/2026-11-28-inbox-page-design.md`,
-  `docs/superpowers/plans/2026-11-28-inbox-page.md`.
+- Decided with James: the Mini becomes home for the daily run, the inbox and the Saturday email;
+  the whole app is served at papers.lazyeconomist.com behind Cloudflare Access; the PC's inbox
+  retires. Spec and plan in `docs/superpowers/` (`2026-11-28-mini-hosting*`); steps, settings and
+  rollback in `deploy/README.md`.
+- `research-admin nightly` (refresh, then embed and contents only after a rebuild, then discover).
+  A keep now raises `total_fetched`, so it no longer sets off a full rebuild the next night.
+- `access.py`: with `AUTH_MODE=cloudflare` the app verifies the Access token itself and shows
+  nothing without one. New `app` extra (streamlit>=1.37, pyjwt[crypto]).
+- `INBOX_MOVED_URL` (for the PC after the switch): inbox tools, Inbox and Archive pages and
+  `discover / weekly / nightly` only say where the inbox went.
+- Inbox page: "Consider a link" form. New Archive page: a day's digest with what became of each
+  paper. `PUBLIC_URL` puts the public link in the Saturday email.
+- `Dockerfile`, `docker-compose.yml` (container `papers`, 127.0.0.1:8512, `./cache` mount),
+  `deploy/job.sh`, `backup.sh`, `lib.sh` and three LaunchAgent plists (backup 04:30, daily 05:30,
+  Saturday email 07:00), with lock, log and ntfy on failure.
+- 272 offline tests pass. Sign-in check, Archive and the Consider form seen in Chrome.
 
 **Why**
-- The digest was only reachable by asking Claude Desktop "What's new?", so it went unread: 62
-  pending, 115 expired, 15 kept, 7 dismissed on the day. The page calls the same keep and dismiss
-  functions as the Desktop tools, so the two cannot drift.
+- Keep writes to Zotero's web API, so a keep on the Mini reaches desktop Zotero by its own sync;
+  only the run, the digests and the ledger had to move.
+- The package is installed editable in the image: the cache path comes from the package's own
+  location, and a normal install would give the app and the nightly job different cache folders.
+- An independent review found nothing critical. Fixed from it: `AUTH_MODE` is set in the compose
+  file so the check cannot be forgotten; atomic writes use a temp file each; the index is written
+  atomically; the backup refuses to mirror a cache with no ledger.
 
 **Broken / unsure**
-- Keep, Dismiss and bulk dismiss were not clicked in the browser: they change the real inbox and
-  Zotero. The functions behind them are tested; the button wiring is not.
-- Papers found before the 20 Nov topic rename carry old topic names. Keeping one files it in
-  Zotero but it only joins the cached index at the next `research-admin refresh`; the page says so.
-- Discovery fetched nothing on 28 Nov and 5 papers on 27 Nov. Probably Thanksgiving; check Monday.
-
-**After review, same day**
-- Three fixes from an independent review, each with a test (213 pass): a paper sent in again
-  after the run listed it no longer shows twice (it would have crashed the page with a duplicate
-  button key); brackets and spaces in a paper's URL no longer break the title link; the
-  "dismiss all" tick is tied to the exact list shown, so it cannot survive a filter change.
-- Left alone (minor): a summary containing markdown renders as markdown; a paper with no authors
-  shows its raw title in the facts line; the button click handlers have no test.
-
-**Saturday email, same day**
-- `research-admin weekly [--dry-run]` (`discovery/weekly.py`, `cli.py`): counts, the "keep"
-  papers with links and summaries, what expires before the next email, counts per topic for the
-  rest, and last week's kept / dismissed / expired. Plain text and HTML, no model calls, nothing
-  sent when nothing is pending. Sends through Gmail over SSL with an app password.
-- `.env.example` has `GMAIL_USER`, `GMAIL_APP_PASSWORD`, `DIGEST_TO`. James's address stays in
-  `.env`, not in git (the repo is on GitHub).
-- Windows task "ResearchLibrary Weekly" registered: Saturdays 07:00, start when available.
-  First run 5 Dec. README has the command.
-- `tests/test_discovery_weekly.py` (10 tests, fake SMTP); 223 pass. Dry run on the real inbox
-  printed: 62 waiting, 8 recommended, 45 expiring before the next email.
-- Spec: `docs/superpowers/specs/2026-11-28-weekly-email-design.md`.
-- **Not done:** no real email has been sent. `.env` has no Gmail settings yet, so until James
-  adds them the task logs "not sent: set GMAIL_USER, GMAIL_APP_PASSWORD" and exits 1.
-
-**Email review, same day**
-- Independent review of the email, nothing critical. Fixed, each with a test (228 pass): the SMTP
-  connection has a 30 second timeout (a dead network would have hung until the task was killed,
-  with no log line); only http(s) links are linked, in the email and on the Inbox page; a fit
-  score stored as text no longer breaks the email or the page (`inbox.fit_of`); "Last week" looks
-  back six days so last Saturday's morning is not counted twice; an app password pasted with any
-  kind of spaces still works.
-- Left alone (minor): the "keep" list is not capped and carries full summaries, so a big week
-  makes a long email; the recipient address is written to `.cache/refresh_log.txt` (not in git).
-
-**Mini hosting: designed and planned, same day (nothing built yet)**
-- James wants the inbox on his iPhone. Decided with him: the Mini becomes home for the daily run,
-  the inbox, and the Saturday email; the whole Streamlit app is served at
-  papers.lazyeconomist.com behind Cloudflare Access; the PC's inbox (Windows tasks, local Inbox
-  page, Claude Desktop inbox tools) retires and points at the Mini.
-- Keep already writes to Zotero's web API, so a keep on the Mini reaches desktop Zotero by its
-  own sync. No PC-side reconciling is needed.
-- Spec `docs/superpowers/specs/2026-11-28-mini-hosting-design.md` (approved), plan
-  `docs/superpowers/plans/2026-11-28-mini-hosting.md` (7 tasks; task 7 is the cutover and waits
-  for James to say deploy).
-- Found while designing: a keep bumps `unique_papers` but not `total_fetched`, so the next
-  `refresh` thinks the library changed and rebuilds everything. True on the PC today. Task 1.
-- Watch out: the image must install the package editable, or the app and the nightly job would
-  use two different cache folders.
-- Email: James tested `research-admin weekly` for real at 22:38; Gmail accepted it.
-
-**Mini build, same day (code only; nothing deployed)**
-- Task 1: a keep that creates a new Zotero item now raises `total_fetched` too, so the next
-  refresh does not rebuild everything (`keep.py`). New `research-admin nightly [--dry-run]`:
-  refresh, then embed and contents only if it rebuilt, then discover; a failed step does not stop
-  the rest, and the exit code says whether any failed (`cli.py`, `tests/test_cli_nightly.py`).
-- Task 2: `src/research_library/access.py`. With `AUTH_MODE=cloudflare` the app verifies the
-  Cloudflare Access token itself (PyJWT, team `lazyeconomist`, the application's AUD tag) and
-  shows nothing without one; any failure, including an unreachable certificate endpoint or a
-  misspelt mode, refuses. Unset or `off` (the PC) is unchanged. New `app` extra in
-  `pyproject.toml` (streamlit>=1.37, pyjwt[crypto]). Checked in Chrome with a second copy on
-  port 8599: only "Not signed in" shows. `tests/test_access.py` signs real tokens (11 tests).
-- Task 3: `INBOX_MOVED_URL` (for the PC after the switch). When set, the six Claude Desktop
-  inbox tools and the app's Inbox page only say "The inbox now lives on the Mini: <url>", and
-  `research-admin discover / weekly / nightly` log that and exit 1. Tests clear the setting
-  (`tests/conftest.py`) so the PC's `.env` cannot change test results.
-- Task 4: a "Consider a link" form at the top of the Inbox page (`inbox.consider`, one Haiku
-  call per link, same outcomes as the Claude Desktop tool). `PUBLIC_URL` makes the Saturday
-  email's footer link straight to the Inbox there.
-- Task 5: "Archive" page after Inbox. Pick a day (defaults to the latest with papers), see its
-  fetch counts and each paper marked kept / dismissed / expired with the date and Zotero key;
-  pending ones keep their buttons (`inbox.archive_view`, `first_nonempty`, `status_caption`).
-  Checked in Chrome: 26 Nov shows the paper James kept, with its key. The first look showed it
-  as "Kept 29 Nov" because the ledger stores UTC; decisions are now dated in local time.
-- Task 6: `Dockerfile`, `docker-compose.yml` (container `papers`, 127.0.0.1:8512, cache bind
-  mount, Pacific time), `.dockerignore`, and `deploy/`: `job.sh` and `backup.sh` (shared
-  `lib.sh`: lock, log, ntfy on failure, a lock older than 3 hours is cleared), three LaunchAgent
-  plists (backup 04:30, daily 05:30, Saturday email 07:00) and `deploy/README.md` with every
-  cutover step, James's dashboard steps and the rollback. `tests/test_deploy_job_script.py`
-  drives `job.sh` under Git Bash with stub docker and curl (5 tests). 266 pass.
-- **Not verified:** the image has never been built (no Docker on the PC); the first build is on
-  the Mini at cutover. The plists parse but have not been loaded by launchd. `backup.sh` has no
-  test of its own (it shares `lib.sh` with `job.sh`).
+- The image has never been built (no Docker on the PC) and the plists have never been loaded.
+- A keep in the same instant as the 05:30 ledger write, or during a rare index rebuild, can be
+  lost; it shows as pending again. `paper_index.md` is not kept on the Mini.
+- The Consider form was not submitted in the browser (it calls a model and writes to the inbox).
 
 **Next**
 - Cut over when James says deploy: `deploy/README.md`, and task 7 of the plan.
 - Monday: check discovery fetched papers again after the holiday.
+
+## 2026-11-28: Inbox page and Saturday email
+
+**Done**
+- "Inbox" page in `app.py`: pending discovery papers grouped by topic, filters, days left, Keep
+  and Dismiss per paper, "dismiss everything shown" behind a tick. Helpers in
+  `discovery/inbox.py` (`inbox_view`, `keep_message`, `clean_title`, `safe_url`, `fit_of`).
+- `research-admin weekly [--dry-run]` (`discovery/weekly.py`): counts, the "keep" papers with
+  links and summaries, what expires before the next email, last week's activity. Gmail over SSL
+  with an app password from `.env` (`GMAIL_USER`, `GMAIL_APP_PASSWORD`, `DIGEST_TO`).
+- Windows task "ResearchLibrary Weekly", Saturdays 07:00. James sent a real one at 22:38.
+- Specs and plan in `docs/superpowers/` (`2026-11-28-inbox-page*`, `2026-11-28-weekly-email*`).
+
+**Why**
+- The digest was only reachable by asking Claude Desktop, so it went unread: 62 pending and 115
+  expired on the day. The page calls the same keep and dismiss functions as the Desktop tools.
+- Two independent reviews, nothing critical. Fixed: a paper listed twice crashed the page; the
+  dismiss-all tick outlived a filter change; SMTP had no timeout; non-web links were linked; a
+  fit score stored as text broke the page and the email.
+
+**Broken / unsure**
+- Papers found before the 20 Nov topic rename keep their old topic names; keeping one files it
+  in Zotero and it joins the index at the next refresh.
+- The email's "keep" list is not capped. The recipient address is written to
+  `.cache/refresh_log.txt` (not in git).
+- Discovery fetched nothing on 28 Nov and 5 papers on 27 Nov. Probably Thanksgiving.
 
 ## 2026-11-20: Library update, and a fix to categorisation
 

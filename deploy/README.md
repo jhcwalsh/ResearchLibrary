@@ -25,8 +25,11 @@ for p in $(seq 8510 8515); do lsof -nP -iTCP:$p -sTCP:LISTEN >/dev/null 2>&1 && 
 ```bash
 mkdir -p ~/apps/papers && cd ~/apps/papers
 git clone git@github.com:jhcwalsh/ResearchLibrary.git .
-mkdir -p cache logs
+mkdir -p logs
 ```
+
+Leave `cache/` alone: Docker creates it empty at first start, and step 5 replaces it with the
+PC's data.
 
 ## 2. The two settings files (James, by hand)
 
@@ -38,10 +41,12 @@ mkdir -p cache logs
 | `ANTHROPIC_API_KEY`, `VOYAGE_API_KEY` | as in the PC's `.env` |
 | `UNPAYWALL_EMAIL` | as in the PC's `.env` |
 | `GMAIL_USER`, `GMAIL_APP_PASSWORD`, `DIGEST_TO` | as in the PC's `.env` |
-| `AUTH_MODE` | `cloudflare` |
 | `CF_ACCESS_TEAM_DOMAIN` | `lazyeconomist` |
 | `CF_ACCESS_AUD` | the AUD tag from step 4 (the app shows nothing until this is set) |
 | `PUBLIC_URL` | `https://papers.lazyeconomist.com` |
+
+`AUTH_MODE` is not in this file: `docker-compose.yml` sets it to `cloudflare`, so the sign-in
+check is on unless that line is changed on purpose.
 
 Do **not** set `INBOX_MOVED_URL` here. That one belongs on the PC (step 6).
 
@@ -75,7 +80,7 @@ address as the value. Set both the selector and the value; a policy saved with a
 denies everyone without complaint.
 
 **AUD tag.** On the application's **Additional settings** tab. Put it in `.env` as
-`CF_ACCESS_AUD`, then `docker compose up -d` again so the container picks it up.
+`CF_ACCESS_AUD`, then `docker compose up -d --force-recreate` so the container picks it up.
 
 Check from anywhere without your login, for example the PC's PowerShell:
 
@@ -85,13 +90,20 @@ curl.exe -sI https://papers.lazyeconomist.com | Select-Object -First 3    # a 30
 
 ## 5. Move the data across (once)
 
+Do this before using the app on the Mini for anything: the copy replaces whatever is there.
 After the PC's morning run has finished, on the PC:
 
 ```powershell
 Disable-ScheduledTask -TaskName "ResearchLibrary Discover"
 Disable-ScheduledTask -TaskName "ResearchLibrary Weekly"
-scp -r C:\Users\james\PycharmProjects\ResearchLibrary\.cache\* jameswalsh@JHCW-mini.local:~/apps/papers/cache/
+ssh jameswalsh@JHCW-mini.local "cd ~/apps/papers && /usr/local/bin/docker compose stop && rmdir cache"
+scp -r C:\Users\james\PycharmProjects\ResearchLibrary\.cache jameswalsh@JHCW-mini.local:~/apps/papers/cache
+ssh jameswalsh@JHCW-mini.local "cd ~/apps/papers && ls cache cache/discovery | head -20 && /usr/local/bin/docker compose up -d"
 ```
+
+`rmdir` only removes an empty folder. If it refuses, something has already been written on the
+Mini: stop and look before copying over it. The `ls` should show `library_index.json`,
+`embeddings.npz` and, under `discovery`, `seen.json` and the digests, not a nested `.cache`.
 
 ## 6. Retire the PC's inbox
 
@@ -106,7 +118,8 @@ where the inbox went, and `research-admin discover`, `weekly` and `nightly` refu
 
 ## 7. Scheduled jobs on the Mini
 
-First a rehearsal that writes nothing:
+First a rehearsal that writes nothing (the discover line still makes its usual calls to score
+what it finds, a few cents):
 
 ```bash
 docker exec papers research-admin refresh --check
