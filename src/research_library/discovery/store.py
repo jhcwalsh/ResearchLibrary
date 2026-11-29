@@ -35,6 +35,12 @@ DEFAULTS = {
 }
 
 
+def moved_message(env=None) -> str | None:
+    """On a machine whose inbox has moved to the Mini (INBOX_MOVED_URL set), the line to show instead."""
+    url = ((os.environ if env is None else env).get("INBOX_MOVED_URL") or "").strip()
+    return f"The inbox now lives on the Mini: {url}" if url else None
+
+
 def _root(root: Path | None) -> Path:
     return Path(root) if root else DISCOVERY_DIR
 

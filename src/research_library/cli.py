@@ -170,8 +170,19 @@ def cmd_contents(args, log: logging.Logger) -> int:
     return 1 if result["failed"] else 0
 
 
+def _inbox_moved(log: logging.Logger) -> bool:
+    """True, with one error line, on a machine whose inbox has moved to the Mini."""
+    from .discovery import store
+    moved = store.moved_message()
+    if moved:
+        log.error(f"{moved} (INBOX_MOVED_URL is set here, so this command does nothing on this machine.)")
+    return bool(moved)
+
+
 def cmd_discover(args, log: logging.Logger) -> int:
     from .discovery import run as discovery_run
+    if _inbox_moved(log):
+        return 1
     try:
         result = discovery_run.discover(days=args.days, force_queries=args.force_queries,
                                         dry_run=args.dry_run, progress=log.info)
@@ -187,6 +198,8 @@ def cmd_discover(args, log: logging.Logger) -> int:
 
 def cmd_weekly(args, log: logging.Logger) -> int:
     from .discovery import weekly
+    if _inbox_moved(log):
+        return 1
     try:
         result = weekly.send_weekly(dry_run=args.dry_run)
     except Exception as e:  # SMTP refusals and network errors: one line, not a traceback
@@ -210,6 +223,8 @@ def cmd_nightly(args, log: logging.Logger) -> int:
 
     A failed step is logged and the later steps still run; the exit code says whether any failed.
     """
+    if _inbox_moved(log):
+        return 1
     dry = args.dry_run
     failed = []
 

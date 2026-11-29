@@ -312,8 +312,11 @@ elif mode == "Inbox":
     for level, text in st.session_state.pop("inbox_messages", []):
         getattr(st, level)(md_safe(text))
 
-    pending = discovery_store.pending_candidates()
-    if not pending:
+    moved = discovery_store.moved_message()
+    pending = [] if moved else discovery_store.pending_candidates()
+    if moved:
+        st.info(moved)
+    elif not pending:
         dates = discovery_store.digest_dates()
         st.info(f"Nothing pending. The latest digest is from {dates[0]}." if dates
                 else "No digest has been written yet. Run `research-admin discover` to make one.")

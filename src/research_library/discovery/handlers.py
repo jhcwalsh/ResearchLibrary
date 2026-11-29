@@ -20,6 +20,9 @@ def handle(name: str, arguments: dict) -> str | None:
     """Text for one of the discovery tools, or None if the name is not ours."""
     if name not in TOOL_NAMES:
         return None
+    moved = store.moved_message()
+    if moved:  # this machine's inbox is retired: say where it went and touch nothing
+        return moved
     arguments = arguments or {}
     if name == "get_new_papers":
         return _get_new_papers(arguments.get("date"))

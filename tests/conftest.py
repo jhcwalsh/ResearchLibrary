@@ -17,3 +17,9 @@ KNOWN_FULLTEXT_KEYS = [
 
 def pytest_configure(config):
     config.addinivalue_line("markers", "integration: marks tests that call the live Zotero API")
+
+
+@pytest.fixture(autouse=True)
+def _inbox_not_moved(monkeypatch):
+    """The PC's .env may say the inbox moved to the Mini; tests exercise the inbox itself."""
+    monkeypatch.delenv("INBOX_MOVED_URL", raising=False)
