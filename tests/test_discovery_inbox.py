@@ -123,3 +123,52 @@ def test_consider_reports_each_outcome_in_one_line():
     assert inbox.consider("10.1/x", lambda r: {"owned": True, "title": "Old"}) == ("info", "Already in the library: Old")
     assert inbox.consider("10.1/x", unknown) == ("error", "Nothing found for that reference.")
     assert inbox.consider("10.1/x", boom) == ("error", "Could not look that reference up: RuntimeError: timeout")
+
+
+def test_archive_marks_each_paper_with_what_happened_to_it():
+    digest = {"date": "2026-11-25", "stats": {"new": 3},
+              "candidates": [_c("a", "x", topic="Risk", fit=0.5), _c("b", "x", topic="PE", fit=0.9),
+                             _c("c", "x", topic="Risk", fit=0.8)],
+              "sent": [_c("d", "x", topic="PE", fit=0.1), _c("a", "x", topic="Risk", fit=0.5, title="sent again")]}
+    ledger = {"a": {"status": "pending", "date": "2026-11-25T13:30:00+00:00", "digest": "2026-11-25"},
+              "b": {"status": "kept", "date": "2026-11-26T18:00:00+00:00", "digest": "2026-11-25", "zotero_key": "ZK"},
+              "c": {"status": "expired", "date": "2026-12-10T13:30:00+00:00", "digest": "2026-11-25"}}
+    v = inbox.archive_view(digest, ledger, TODAY)
+    assert v["date"] == "2026-11-25" and v["stats"] == {"new": 3}
+    assert [c["id"] for c in v["cards"]] == ["b", "d", "c", "a"]
+    by = {c["id"]: c for c in v["cards"]}
+    assert (by["b"]["status"], by["b"]["decided_on"], by["b"]["zotero_key"]) == ("kept", "2026-11-26", "ZK")
+    assert by["a"]["status"] == "pending" and by["a"]["title"] == "sent again" and by["a"]["days_left"] == 11
+    assert by["c"]["status"] == "expired"
+    assert (by["d"]["status"], by["d"]["decided_on"], by["d"]["zotero_key"]) == ("unknown", "", None)
+    assert all(c["digest"] == "2026-11-25" for c in v["cards"])
+
+
+def test_archive_copes_with_an_empty_day_and_an_empty_cache():
+    assert inbox.archive_view({"date": "2026-11-28"}, {}, TODAY) == {"date": "2026-11-28", "stats": {}, "cards": []}
+    days = {"2026-11-28": {"candidates": [], "sent": []}, "2026-11-27": {"candidates": []},
+            "2026-11-26": {"candidates": [{"id": "x"}]}}
+    assert inbox.first_nonempty(list(days), days.get) == "2026-11-26"
+    assert inbox.first_nonempty(["2026-11-28", "2026-11-27"], days.get) == "2026-11-28"
+    assert inbox.first_nonempty([], days.get) is None
+    assert inbox.first_nonempty(["2026-11-20"], days.get) == "2026-11-20"   # the file is missing: load gives None
+
+
+def test_status_caption_says_what_happened_and_when():
+    assert inbox.status_caption({"status": "kept", "decided_on": "2026-11-05", "zotero_key": "ZK"}) == "Kept 5 Nov · Zotero ZK"
+    assert inbox.status_caption({"status": "kept", "decided_on": "2026-11-25", "zotero_key": None}) == "Kept 25 Nov"
+    assert inbox.status_caption({"status": "dismissed", "decided_on": "2026-11-25"}) == "Dismissed 25 Nov"
+    assert inbox.status_caption({"status": "expired", "decided_on": ""}) == "Expired"
+    assert inbox.status_caption({"status": "unknown", "decided_on": ""}) == "Not in the inbox record"
+    assert inbox.status_caption({"status": "pending", "decided_on": "2026-11-25"}) == ""
+
+
+def test_archive_dates_a_decision_by_the_local_day_not_the_utc_one():
+    from datetime import timedelta, timezone
+    digest = {"date": "2026-11-26", "candidates": [_c("a", "x")]}
+    ledger = {"a": {"status": "kept", "date": "2026-11-29T06:14:22+00:00", "zotero_key": "ZK"}}   # 22:14 on the 28th, Pacific
+    pacific = timezone(timedelta(hours=-8))
+    assert inbox.archive_view(digest, ledger, TODAY, tz=pacific)["cards"][0]["decided_on"] == "2026-11-28"
+    assert inbox.archive_view(digest, ledger, TODAY, tz=timezone.utc)["cards"][0]["decided_on"] == "2026-11-29"
+    ledger["a"]["date"] = "not a date"
+    assert inbox.archive_view(digest, ledger, TODAY, tz=pacific)["cards"][0]["decided_on"] == ""

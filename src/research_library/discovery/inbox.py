@@ -6,12 +6,12 @@
 import hashlib
 import html
 import re
-from datetime import date
+from datetime import date, datetime
 
 from .run import EXPIRE_DAYS
 
-__all__ = ["EXPIRE_DAYS", "RECS", "clean_title", "consider", "days_left", "fit_of", "inbox_view", "keep_message", "rec_of",
-           "safe_url", "selection_key"]
+__all__ = ["EXPIRE_DAYS", "RECS", "archive_view", "clean_title", "consider", "days_left", "first_nonempty", "fit_of", "inbox_view", "keep_message", "rec_of",
+           "safe_url", "selection_key", "status_caption"]
 
 RECS = ["keep", "maybe", "skip", "none"]
 
@@ -85,6 +85,60 @@ def inbox_view(cands: list[dict], today: date, recs: set[str] | None = None, top
         "groups": [(t, by_topic[t]) for t in names],
         "shown": len(shown),
     }
+
+
+def first_nonempty(dates: list[str], load_digest) -> str | None:
+    """The newest date whose digest has any papers; the newest date if none has; None with no dates."""
+    for d in dates:
+        digest = load_digest(d) or {}
+        if digest.get("candidates") or digest.get("sent"):
+            return d
+    return dates[0] if dates else None
+
+
+def _local_day(stamp: str, tz=None) -> str:
+    """The calendar day of a ledger timestamp (stored in UTC) in `tz`, or in local time; "" if unreadable."""
+    try:
+        return datetime.fromisoformat(stamp).astimezone(tz).date().isoformat()
+    except (TypeError, ValueError):
+        return ""
+
+
+def archive_view(digest: dict, ledger: dict, today: date, tz=None) -> dict:
+    """One day's digest with what has happened to each paper since, ordered by topic then fit.
+
+    `tz` is the timezone decisions are dated in; None means this machine's local time.
+    """
+    day = digest["date"]
+    unique = {c["id"]: c for c in list(digest.get("candidates") or []) + list(digest.get("sent") or [])}
+    cards = []
+    for c in unique.values():
+        entry = ledger.get(c["id"]) or {}
+        cards.append({**c, "digest": day, "days_left": days_left(day, today),
+                      "status": entry.get("status") or "unknown",
+                      "decided_on": _local_day(entry.get("date") or "", tz),
+                      "zotero_key": entry.get("zotero_key") or None})
+    cards.sort(key=lambda c: fit_of(c) or 0, reverse=True)
+    cards.sort(key=_topic_of)
+    return {"date": day, "stats": digest.get("stats") or {}, "cards": cards}
+
+
+def status_caption(card: dict) -> str:
+    """'Kept 25 Nov · Zotero KEY' and the like for a decided paper; "" while it is pending."""
+    status = card.get("status")
+    if status == "pending":
+        return ""
+    if status not in ("kept", "dismissed", "expired"):
+        return "Not in the inbox record"
+    text = status.capitalize()
+    try:
+        when = date.fromisoformat(card.get("decided_on") or "")
+        text += f" {when.day} {when.strftime('%b')}"
+    except ValueError:
+        pass
+    if status == "kept" and card.get("zotero_key"):
+        text += f" · Zotero {card['zotero_key']}"
+    return text
 
 
 def consider(reference: str, consider_reference=None) -> tuple[str, str]:

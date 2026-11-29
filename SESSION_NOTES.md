@@ -95,6 +95,11 @@
 - Task 4: a "Consider a link" form at the top of the Inbox page (`inbox.consider`, one Haiku
   call per link, same outcomes as the Claude Desktop tool). `PUBLIC_URL` makes the Saturday
   email's footer link straight to the Inbox there.
+- Task 5: "Archive" page after Inbox. Pick a day (defaults to the latest with papers), see its
+  fetch counts and each paper marked kept / dismissed / expired with the date and Zotero key;
+  pending ones keep their buttons (`inbox.archive_view`, `first_nonempty`, `status_caption`).
+  Checked in Chrome: 26 Nov shows the paper James kept, with its key. The first look showed it
+  as "Kept 29 Nov" because the ledger stores UTC; decisions are now dated in local time.
 
 **Next**
 - Finish tasks 2 to 6 of the Mini plan, then cut over when James says deploy.

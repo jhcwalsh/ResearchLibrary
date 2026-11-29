@@ -45,7 +45,7 @@ if _access_problem:
 
 st.title("📚 Research Library")
 
-mode = st.sidebar.radio("Mode", ["Contents", "Inbox", "Paper Map", "Search & Ask", "Browse Collections",
+mode = st.sidebar.radio("Mode", ["Contents", "Inbox", "Archive", "Paper Map", "Search & Ask", "Browse Collections",
                                  "Browse Tags", "Recent Papers", "Library Index"])
 
 
@@ -118,8 +118,14 @@ def paper_line(p: dict) -> str:
     return f"- [{title}]({paper_link(p)}) · {short_cite(p)}"
 
 
-def render_inbox_card(cand: dict, papers_by_key: dict):
-    """One pending paper: what the Claude Desktop card shows, plus Keep and Dismiss."""
+def show_inbox_messages():
+    """Outcome of the last Keep, Dismiss or Consider, shown once after the rerun."""
+    for level, text in st.session_state.pop("inbox_messages", []):
+        getattr(st, level)(md_safe(text))
+
+
+def render_inbox_card(cand: dict, papers_by_key: dict, status: str = "pending", key_prefix: str = "inbox"):
+    """One discovered paper: what the Claude Desktop card shows, plus Keep and Dismiss while it is pending."""
     with st.container(border=True):
         title = md_safe(inbox.clean_title(cand.get("title")) or "Untitled").replace("[", "(").replace("]", ")")
         url = inbox.safe_url(cand.get("url"))
@@ -131,7 +137,8 @@ def render_inbox_card(cand: dict, papers_by_key: dict):
         if cand.get("recommendation"):
             facts.append(f"recommend: {cand['recommendation']}")
         left = cand["days_left"]
-        facts.append("expires at the next run" if left == 0 else f"{left} day{'s' if left != 1 else ''} left")
+        if status == "pending":
+            facts.append("expires at the next run" if left == 0 else f"{left} day{'s' if left != 1 else ''} left")
         st.caption(md_safe(" · ".join(f for f in facts if f)))
 
         reason = cand.get("reason") or ""
@@ -150,13 +157,16 @@ def render_inbox_card(cand: dict, papers_by_key: dict):
         if reason and not reason.startswith("summary failed"):
             st.caption(md_safe(f"Reason: {reason}"))
 
+        if status != "pending":
+            st.caption(f"**{inbox.status_caption({**cand, 'status': status})}**")
+            return
         keep_col, dismiss_col, _ = st.columns([1, 1, 6])
-        if keep_col.button("Keep", key=f"keep_{cand['id']}", type="primary"):
+        if keep_col.button("Keep", key=f"{key_prefix}_keep_{cand['id']}", type="primary"):
             with st.spinner("Filing in Zotero and looking for the PDF..."):
                 results = discovery_keep.keep_candidates([cand["id"]])
             st.session_state["inbox_messages"] = [inbox.keep_message(r) for r in results]
             st.rerun()
-        if dismiss_col.button("Dismiss", key=f"dismiss_{cand['id']}"):
+        if dismiss_col.button("Dismiss", key=f"{key_prefix}_dismiss_{cand['id']}"):
             discovery_keep.dismiss_candidates([cand["id"]])
             st.rerun()
 
@@ -309,8 +319,7 @@ if mode == "Contents":
 elif mode == "Inbox":
     from datetime import date as _date
 
-    for level, text in st.session_state.pop("inbox_messages", []):
-        getattr(st, level)(md_safe(text))
+    show_inbox_messages()
 
     moved = discovery_store.moved_message()
     if not moved:
@@ -363,6 +372,43 @@ elif mode == "Inbox":
                 st.rerun()
         else:
             st.caption("No pending paper matches those filters.")
+
+
+# ── Archive ───────────────────────────────────────────────────────────────────
+elif mode == "Archive":
+    from datetime import date as _date
+
+    show_inbox_messages()
+    moved = discovery_store.moved_message()
+    dates = [] if moved else discovery_store.digest_dates()
+    if moved:
+        st.info(moved)
+    elif not dates:
+        st.info("No digests yet. The daily run writes one each morning.")
+    else:
+        default = inbox.first_nonempty(dates, discovery_store.load_digest)
+        day = st.selectbox("Day", dates, index=dates.index(default))
+        digest = discovery_store.load_digest(day) or {"date": day}
+        view = inbox.archive_view({**digest, "date": day}, discovery_store.load_ledger(), _date.today())
+
+        stats = view["stats"]
+        names = {"arxiv": "arXiv", "ssrn": "SSRN", "openalex": "OpenAlex"}
+        fetched = " · ".join(f"{names.get(src, src)} {n}" for src, n in (stats.get("fetched") or {}).items())
+        bits = ([f"{fetched} fetched"] if fetched else []) + [f"{stats[k]} {k}" for k in ("new", "shown") if k in stats]
+        if bits:
+            st.caption(" · ".join(bits))
+
+        if not view["cards"]:
+            st.info("Nothing cleared the bar that day.")
+        else:
+            cached = load_cached_index() or {"categories": {}}
+            papers_by_key = {p["key"]: p for c in cached["categories"].values() for p in c.get("papers", [])}
+            topic = None
+            for card in view["cards"]:
+                if (card.get("topic") or "Unsorted") != topic:
+                    topic = card.get("topic") or "Unsorted"
+                    st.subheader(topic)
+                render_inbox_card(card, papers_by_key, status=card["status"], key_prefix="archive")
 
 
 # ── Paper Map ─────────────────────────────────────────────────────────────────
