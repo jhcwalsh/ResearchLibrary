@@ -102,3 +102,32 @@ def test_write_json_leaves_the_old_file_intact_if_the_final_step_fails(tmp_path,
         store.save_ledger({"b": 2}, tmp_path)
     assert store.load_ledger(tmp_path) == {"a": 1}
     assert not list(tmp_path.glob("*.tmp"))
+
+
+def test_two_writers_never_share_a_temp_file(tmp_path, monkeypatch):
+    import os
+    seen = []
+    real = os.replace
+    monkeypatch.setattr(store.os, "replace", lambda src, dst: (seen.append(str(src)), real(src, dst))[1])
+    target = tmp_path / "seen.json"
+    store.atomic_write_text(target, "one")
+    store.atomic_write_text(target, "two")
+    assert target.read_text(encoding="utf-8") == "two"
+    assert len(set(seen)) == 2, "each write needs its own temp file, or overlapping writers clobber each other"
+    assert [p.name for p in tmp_path.iterdir()] == ["seen.json"]
+
+
+def test_a_failed_write_leaves_the_old_file_and_no_litter(tmp_path, monkeypatch):
+    target = tmp_path / "seen.json"
+    target.write_text("old", encoding="utf-8")
+
+    def boom(src, dst):
+        raise OSError("disk says no")
+
+    monkeypatch.setattr(store.os, "replace", boom)
+    try:
+        store.atomic_write_text(target, "new")
+    except OSError:
+        pass
+    assert target.read_text(encoding="utf-8") == "old"
+    assert [p.name for p in tmp_path.iterdir()] == ["seen.json"]

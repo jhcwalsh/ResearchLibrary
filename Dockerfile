@@ -8,4 +8,4 @@ COPY src ./src
 # site-packages while app.py, which imports from ./src, used /app/.cache.
 RUN pip install --no-cache-dir -e ".[app,pdf]"
 COPY app.py ./
-CMD ["streamlit", "run", "app.py", "--server.port=8512", "--server.address=0.0.0.0", "--server.headless=true"]
+CMD ["streamlit", "run", "app.py", "--server.port=8512", "--server.address=0.0.0.0", "--server.headless=true", "--browser.gatherUsageStats=false"]

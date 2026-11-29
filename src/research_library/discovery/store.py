@@ -12,6 +12,7 @@ seen.json        ledger {candidate id: {status, date, digest, title, zotero_key}
 import hashlib
 import json
 import os
+import tempfile
 from datetime import date, datetime, timezone
 from pathlib import Path
 
@@ -52,12 +53,18 @@ def _read_json(path: Path, default):
 
 
 def atomic_write_text(path: Path, text: str) -> None:
-    """Write to a sibling temp file and rename, so a crash never leaves a half-written file."""
+    """Write to a sibling temp file and rename, so a crash never leaves a half-written file.
+
+    The temp file gets a name of its own each time: the app and the nightly job can
+    write the same file at once, and a shared temp name would let one clobber the other.
+    """
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(path.name + ".tmp")
-    tmp.write_text(text, encoding="utf-8")
+    fd, tmp_name = tempfile.mkstemp(dir=path.parent, prefix=path.name + ".", suffix=".tmp")
+    tmp = Path(tmp_name)
     try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(text)
         os.replace(tmp, path)
     except Exception:
         tmp.unlink(missing_ok=True)

@@ -4,7 +4,8 @@ services:
     container_name: papers
     restart: unless-stopped        # what brings it back after a reboot
     env_file: .env
-    environment:
+    environment:                   # these win over .env
+      AUTH_MODE: cloudflare        # the sign-in check is on unless this line is changed on purpose
       TZ: America/Los_Angeles      # "today" and the 14-day expiry mean what they do on the PC
     ports:
       - "127.0.0.1:8512:8512"      # loopback only; the tunnel route points at localhost:8512

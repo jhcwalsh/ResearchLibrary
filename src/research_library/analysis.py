@@ -386,11 +386,29 @@ def build_index(progress_callback=None, retopic: bool = False) -> dict:
         "categories": index_categories,
     }
 
-    # Cache to disk
-    CACHE_PATH.parent.mkdir(exist_ok=True)
-    CACHE_PATH.write_text(json.dumps(index, indent=2))
+    write_index_file(index, CACHE_PATH)
     progress("Index saved to cache.")
     return index
+
+
+def write_index_file(index: dict, path: Path) -> None:
+    """Write the index to a temp file beside it and rename, so a reader never sees half of it.
+
+    A rebuild takes a while and the app may load the index, or a keep may rewrite it,
+    at any point; with a plain write either could meet a partial file.
+    """
+    import tempfile
+
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(dir=path.parent, prefix=path.name + ".", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(json.dumps(index, indent=2))
+        os.replace(tmp_name, path)
+    except Exception:
+        Path(tmp_name).unlink(missing_ok=True)
+        raise
 
 
 def load_cached_index() -> dict | None:

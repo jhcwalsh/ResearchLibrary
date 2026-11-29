@@ -108,3 +108,20 @@ def test_build_index_retopic_ignores_the_cache(monkeypatch, tmp_path):
 
     index = analysis.build_index(retopic=True)
     assert set(index["categories"]) == {"Fresh"}
+
+
+def test_the_index_is_written_whole_or_not_at_all(tmp_path, monkeypatch):
+    """A page load or a keep during a rebuild must never read half an index."""
+    import json
+    import os
+    from research_library import analysis
+
+    target = tmp_path / "library_index.json"
+    target.write_text('{"old": true}', encoding="utf-8")
+    replaced = []
+    real = os.replace
+    monkeypatch.setattr(analysis.os, "replace", lambda src, dst: (replaced.append((str(src), str(dst))), real(src, dst))[1])
+    analysis.write_index_file({"new": True}, target)
+    assert json.loads(target.read_text(encoding="utf-8")) == {"new": True}
+    assert len(replaced) == 1 and replaced[0][1] == str(target) and replaced[0][0] != str(target)
+    assert [p.name for p in tmp_path.iterdir()] == ["library_index.json"]
