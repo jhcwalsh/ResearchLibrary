@@ -313,6 +313,15 @@ elif mode == "Inbox":
         getattr(st, level)(md_safe(text))
 
     moved = discovery_store.moved_message()
+    if not moved:
+        with st.form("consider", clear_on_submit=True):
+            link_col, button_col = st.columns([5, 1], vertical_alignment="bottom")
+            reference = link_col.text_input("Consider a link", placeholder="DOI, arXiv or SSRN link")
+            if button_col.form_submit_button("Consider"):
+                with st.spinner("Looking it up and scoring it against the library..."):
+                    st.session_state["inbox_messages"] = [inbox.consider(reference)]
+                st.rerun()
+
     pending = [] if moved else discovery_store.pending_candidates()
     if moved:
         st.info(moved)

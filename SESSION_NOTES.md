@@ -92,6 +92,9 @@
   inbox tools and the app's Inbox page only say "The inbox now lives on the Mini: <url>", and
   `research-admin discover / weekly / nightly` log that and exit 1. Tests clear the setting
   (`tests/conftest.py`) so the PC's `.env` cannot change test results.
+- Task 4: a "Consider a link" form at the top of the Inbox page (`inbox.consider`, one Haiku
+  call per link, same outcomes as the Claude Desktop tool). `PUBLIC_URL` makes the Saturday
+  email's footer link straight to the Inbox there.
 
 **Next**
 - Finish tasks 2 to 6 of the Mini plan, then cut over when James says deploy.

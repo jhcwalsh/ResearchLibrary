@@ -10,7 +10,7 @@ from datetime import date
 
 from .run import EXPIRE_DAYS
 
-__all__ = ["EXPIRE_DAYS", "RECS", "clean_title", "days_left", "fit_of", "inbox_view", "keep_message", "rec_of",
+__all__ = ["EXPIRE_DAYS", "RECS", "clean_title", "consider", "days_left", "fit_of", "inbox_view", "keep_message", "rec_of",
            "safe_url", "selection_key"]
 
 RECS = ["keep", "maybe", "skip", "none"]
@@ -85,6 +85,26 @@ def inbox_view(cands: list[dict], today: date, recs: set[str] | None = None, top
         "groups": [(t, by_topic[t]) for t in names],
         "shown": len(shown),
     }
+
+
+def consider(reference: str, consider_reference=None) -> tuple[str, str]:
+    """Look one pasted DOI or link up and park it in today's inbox; (level, text) for the page."""
+    reference = (reference or "").strip()
+    if not reference:
+        return "error", "Paste a DOI, arXiv or SSRN link first."
+    if consider_reference is None:
+        from .keep import consider_reference
+    try:
+        cand = consider_reference(reference)
+    except LookupError as exc:
+        return "error", str(exc)
+    except Exception as exc:  # a dead page, a stalled API, a missing cache: one sentence, not a traceback
+        return "error", f"Could not look that reference up: {type(exc).__name__}: {exc}"
+    title = clean_title(cand.get("title")) or "(untitled)"
+    if cand.get("owned"):
+        key = f" (Zotero {cand['zotero_key']})" if cand.get("zotero_key") else ""
+        return "info", f"Already in the library: {title}{key}"
+    return "success", f"Added to today's inbox: {title}"
 
 
 _PDF = {"attached": "PDF attached", "not_found": "no PDF found", "failed": "PDF attach failed"}

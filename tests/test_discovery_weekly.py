@@ -177,3 +177,12 @@ def test_odd_paper_data_does_not_break_the_email():
     assert "fit 0.50" in mail["text"] and "n/a" not in mail["text"]
     assert "javascript" not in mail["html"] and "javascript" not in mail["text"]
     assert "<b>Paper k</b>" in mail["html"]
+
+
+def test_public_address_replaces_the_localhost_footer(tmp_path):
+    mail = weekly.build_weekly([_c("k", "2026-11-27")], {}, TODAY, app_url="https://papers.example.org")
+    assert "open the Inbox: https://papers.example.org" in mail["text"] and "localhost" not in mail["text"]
+    assert '<a href="https://papers.example.org">Inbox</a>' in mail["html"] and "localhost" not in mail["html"]
+    _seed(tmp_path, [_c("k", "2026-11-27")])
+    out = weekly.send_weekly(today=TODAY, env={"PUBLIC_URL": " https://papers.example.org "}, root=tmp_path, dry_run=True)
+    assert "https://papers.example.org" in out["text"]

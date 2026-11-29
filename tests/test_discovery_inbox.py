@@ -106,3 +106,20 @@ def test_fit_that_is_text_or_missing_does_not_break_the_view():
     cands = [_c("a", "2026-11-27", fit="0.4"), _c("b", "2026-11-27", fit=0.9), _c("c", "2026-11-27", fit=None)]
     v = inbox.inbox_view(cands, TODAY)
     assert [c["id"] for c in v["groups"][0][1]] == ["b", "a", "c"]
+
+
+def test_consider_reports_each_outcome_in_one_line():
+    def boom(ref):
+        raise RuntimeError("timeout")
+
+    def unknown(ref):
+        raise LookupError("Nothing found for that reference.")
+
+    assert inbox.consider("  ")[0] == "error"
+    assert inbox.consider("10.1/x", lambda r: {"id": "a", "title": "New &amp; Good"}) == \
+        ("success", "Added to today's inbox: New & Good")
+    assert inbox.consider("10.1/x", lambda r: {"owned": True, "title": "Old", "zotero_key": "ZK"}) == \
+        ("info", "Already in the library: Old (Zotero ZK)")
+    assert inbox.consider("10.1/x", lambda r: {"owned": True, "title": "Old"}) == ("info", "Already in the library: Old")
+    assert inbox.consider("10.1/x", unknown) == ("error", "Nothing found for that reference.")
+    assert inbox.consider("10.1/x", boom) == ("error", "Could not look that reference up: RuntimeError: timeout")

@@ -39,8 +39,11 @@ def _last_week(ledger: dict, today: date) -> dict[str, int]:
     return counts
 
 
-def build_weekly(cands: list[dict], ledger: dict, today: date) -> dict | None:
-    """Subject, plain text and HTML for the week's email, or None when nothing is pending."""
+def build_weekly(cands: list[dict], ledger: dict, today: date, app_url: str | None = None) -> dict | None:
+    """Subject, plain text and HTML for the week's email, or None when nothing is pending.
+
+    `app_url` is the app's public address (the Mini); without it the footer explains the PC route.
+    """
     view = inbox.inbox_view(cands, today)
     cards = [c for _topic, group in view["groups"] for c in group]
     if not cards:
@@ -62,7 +65,13 @@ def build_weekly(cands: list[dict], ledger: dict, today: date) -> dict | None:
     subject = f"Research Library: {_plural(len(cards), 'paper')} waiting, {len(keep)} recommended"
     counts = f"{len(cards)} pending · {new} new this week · {going} expire before the next email"
     last_week = f"Last week: {week['kept']} kept, {week['dismissed']} dismissed, {week['expired']} expired unread"
-    footer = f"To keep or dismiss: start the app from the Research Library shortcut, then open the Inbox at {APP_URL}"
+    if app_url:
+        footer = f"To keep or dismiss, open the Inbox: {app_url}"
+        footer_html = f'To keep or dismiss, open the <a href="{html.escape(app_url)}">Inbox</a>.'
+    else:
+        footer = f"To keep or dismiss: start the app from the Research Library shortcut, then open the Inbox at {APP_URL}"
+        footer_html = ('To keep or dismiss: start the app from the Research Library shortcut, '
+                       f'then open the <a href="{APP_URL}">Inbox</a>.')
     shown, hidden = expiring[:MAX_EXPIRING], len(expiring) - MAX_EXPIRING
 
     def title(c):
@@ -117,8 +126,7 @@ def build_weekly(cands: list[dict], ledger: dict, today: date) -> dict | None:
         items = "".join(f"<li>{e(t)}: {n}</li>" for t, n in sorted(by_topic.items()))
         parts.append(f"<h3>Everything else</h3><ul>{items}</ul>")
     parts.append(f"<p>{e(last_week)}</p>")
-    parts.append(f'<p style="color:#666">To keep or dismiss: start the app from the Research Library shortcut, '
-                 f'then open the <a href="{APP_URL}">Inbox</a>.</p>')
+    parts.append(f'<p style="color:#666">{footer_html}</p>')
     body = "\n".join(parts)
     page = f'<html><body style="font-family:Segoe UI,Arial,sans-serif;font-size:14px;max-width:720px">{body}</body></html>'
 
@@ -140,7 +148,8 @@ def send_weekly(today: date | None = None, dry_run: bool = False, env=None, root
                 smtp_factory=smtplib.SMTP_SSL) -> dict:
     """Build the email and send it. Status is sent, dry_run, nothing_pending or not_configured."""
     env = os.environ if env is None else env
-    mail = build_weekly(store.pending_candidates(root), store.load_ledger(root), today or date.today())
+    mail = build_weekly(store.pending_candidates(root), store.load_ledger(root), today or date.today(),
+                        app_url=(env.get("PUBLIC_URL") or "").strip() or None)
     if mail is None:
         return {"status": "nothing_pending"}
     if dry_run:
