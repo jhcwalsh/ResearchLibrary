@@ -117,8 +117,8 @@ def render_inbox_card(cand: dict, papers_by_key: dict):
         st.markdown(f"**[{title}]({url})**" if url else f"**{title}**")
 
         facts = [short_cite(cand), cand.get("venue") or cand.get("source", ""), cand.get("published", "")]
-        if cand.get("fit") is not None:
-            facts.append(f"fit {cand['fit']:.2f}")
+        if inbox.fit_of(cand) is not None:
+            facts.append(f"fit {inbox.fit_of(cand):.2f}")
         if cand.get("recommendation"):
             facts.append(f"recommend: {cand['recommendation']}")
         left = cand["days_left"]

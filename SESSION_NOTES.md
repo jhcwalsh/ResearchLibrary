@@ -51,6 +51,16 @@
 - **Not done:** no real email has been sent. `.env` has no Gmail settings yet, so until James
   adds them the task logs "not sent: set GMAIL_USER, GMAIL_APP_PASSWORD" and exits 1.
 
+**Email review, same day**
+- Independent review of the email, nothing critical. Fixed, each with a test (228 pass): the SMTP
+  connection has a 30 second timeout (a dead network would have hung until the task was killed,
+  with no log line); only http(s) links are linked, in the email and on the Inbox page; a fit
+  score stored as text no longer breaks the email or the page (`inbox.fit_of`); "Last week" looks
+  back six days so last Saturday's morning is not counted twice; an app password pasted with any
+  kind of spaces still works.
+- Left alone (minor): the "keep" list is not capped and carries full summaries, so a big week
+  makes a long email; the recipient address is written to `.cache/refresh_log.txt` (not in git).
+
 **Next**
 - James: add the three settings to `.env`, then run `research-admin weekly` once to see it land.
 - Monday: check discovery fetched papers again after the holiday.

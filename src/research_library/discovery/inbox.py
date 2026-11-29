@@ -10,7 +10,7 @@ from datetime import date
 
 from .run import EXPIRE_DAYS
 
-__all__ = ["EXPIRE_DAYS", "RECS", "clean_title", "days_left", "inbox_view", "keep_message", "rec_of",
+__all__ = ["EXPIRE_DAYS", "RECS", "clean_title", "days_left", "fit_of", "inbox_view", "keep_message", "rec_of",
            "safe_url", "selection_key"]
 
 RECS = ["keep", "maybe", "skip", "none"]
@@ -38,8 +38,19 @@ def clean_title(title: str | None) -> str:
 
 
 def safe_url(url: str | None) -> str:
-    """A URL that cannot end a markdown link early: spaces and brackets are percent-encoded."""
-    return (url or "").strip().replace(" ", "%20").replace("(", "%28").replace(")", "%29")
+    """A web link that cannot end a markdown link early; anything that is not http(s) becomes ""."""
+    url = (url or "").strip()
+    if not url.lower().startswith(("http://", "https://")):
+        return ""
+    return url.replace(" ", "%20").replace("(", "%28").replace(")", "%29")
+
+
+def fit_of(cand: dict) -> float | None:
+    """The fit score as a number, or None when it is missing or not a number."""
+    try:
+        return float(cand.get("fit"))
+    except (TypeError, ValueError):
+        return None
 
 
 def selection_key(ids: list[str]) -> str:
@@ -62,7 +73,7 @@ def inbox_view(cands: list[dict], today: date, recs: set[str] | None = None, top
     for c in shown:
         by_topic.setdefault(_topic_of(c), []).append(c)
     for items in by_topic.values():
-        items.sort(key=lambda c: c.get("fit") or 0, reverse=True)
+        items.sort(key=lambda c: fit_of(c) or 0, reverse=True)
         items.sort(key=lambda c: c["digest"], reverse=True)
     names = sorted(by_topic)
     names.sort(key=lambda t: by_topic[t][0]["digest"], reverse=True)

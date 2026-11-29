@@ -20,8 +20,8 @@ def _c(cid, digest, rec="maybe", topic="Risk", title=None, **kw):
 class FakeSMTP:
     sent = []
 
-    def __init__(self, host, port):
-        self.host, self.port, self.login_args = host, port, None
+    def __init__(self, host, port, timeout=None):
+        self.host, self.port, self.timeout, self.login_args = host, port, timeout, None
 
     def __enter__(self):
         return self
@@ -69,7 +69,9 @@ def test_email_reports_last_weeks_activity_from_the_ledger():
               "c": {"status": "expired", "date": "2026-11-27T05:30:00+00:00"},
               "d": {"status": "expired", "date": "2026-11-28T05:30:00+00:00"},
               "e": {"status": "kept", "date": "2026-11-10T10:00:00+00:00"},
-              "f": {"status": "pending", "date": "2026-11-27T05:30:00+00:00"}}
+              "f": {"status": "pending", "date": "2026-11-27T05:30:00+00:00"},
+              # the Saturday before: already in last week's email, so not counted again
+              "g": {"status": "kept", "date": "2026-11-21T05:30:00+00:00"}}
     mail = weekly.build_weekly([_c("x", "2026-11-27")], ledger, TODAY)
     assert "Last week: 1 kept, 1 dismissed, 2 expired unread" in mail["text"]
 
@@ -151,3 +153,27 @@ def test_weekly_subcommand_exit_codes(monkeypatch):
     monkeypatch.setattr("research_library.discovery.weekly.send_weekly", boom)
     args = cli.build_parser().parse_args(["weekly"])
     assert args.func(args, log) == 1
+
+
+def test_smtp_connection_has_a_timeout_so_a_dead_network_cannot_hang_the_task(tmp_path):
+    FakeSMTP.sent = []
+    _seed(tmp_path, [_c("k", "2026-11-27")])
+    weekly.send_weekly(today=TODAY, env=ENV, root=tmp_path, smtp_factory=FakeSMTP)
+    assert FakeSMTP.sent[0][0].timeout == 30
+
+
+def test_app_password_pasted_with_spaces_of_any_kind_still_logs_in(tmp_path):
+    FakeSMTP.sent = []
+    _seed(tmp_path, [_c("k", "2026-11-27")])
+    env = {**ENV, "GMAIL_APP_PASSWORD": "abcd efgh ijkl "}
+    weekly.send_weekly(today=TODAY, env=env, root=tmp_path, smtp_factory=FakeSMTP)
+    assert FakeSMTP.sent[0][0].login_args == ("sender@example.org", "abcdefghijkl")
+
+
+def test_odd_paper_data_does_not_break_the_email():
+    cands = [_c("k", "2026-11-27", rec="keep", fit="0.5", url="javascript:alert(1)", summary=None),
+             _c("j", "2026-11-26", rec="keep", fit="n/a")]
+    mail = weekly.build_weekly(cands, {}, TODAY)
+    assert "fit 0.50" in mail["text"] and "n/a" not in mail["text"]
+    assert "javascript" not in mail["html"] and "javascript" not in mail["text"]
+    assert "<b>Paper k</b>" in mail["html"]

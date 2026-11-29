@@ -92,3 +92,17 @@ def test_selection_key_changes_when_the_shown_papers_change():
     assert inbox.selection_key(["a", "b"]) == inbox.selection_key(["b", "a"])
     assert inbox.selection_key(["a", "b"]) != inbox.selection_key(["a", "b", "c"])
     assert inbox.selection_key([]) != inbox.selection_key(["a"])
+
+
+def test_safe_url_only_passes_web_links():
+    assert inbox.safe_url("javascript:alert(1)") == ""
+    assert inbox.safe_url("data:text/html,x") == ""
+    assert inbox.safe_url("HTTP://x.org/a") == "HTTP://x.org/a"
+
+
+def test_fit_that_is_text_or_missing_does_not_break_the_view():
+    assert inbox.fit_of({"fit": "0.5"}) == 0.5 and inbox.fit_of({"fit": 0.61}) == 0.61
+    assert inbox.fit_of({"fit": "n/a"}) is None and inbox.fit_of({}) is None
+    cands = [_c("a", "2026-11-27", fit="0.4"), _c("b", "2026-11-27", fit=0.9), _c("c", "2026-11-27", fit=None)]
+    v = inbox.inbox_view(cands, TODAY)
+    assert [c["id"] for c in v["groups"][0][1]] == ["b", "a", "c"]

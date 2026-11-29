@@ -15,6 +15,7 @@ from ..contents import short_cite
 from . import inbox, store
 
 SMTP_HOST, SMTP_PORT = "smtp.gmail.com", 465
+SMTP_TIMEOUT = 30  # seconds; without one a dead network hangs until the task is killed, unlogged
 APP_URL = "http://localhost:8501"
 MAX_EXPIRING = 15
 WEEK = 7
@@ -29,7 +30,8 @@ def _days_phrase(left: int) -> str:
 
 
 def _last_week(ledger: dict, today: date) -> dict[str, int]:
-    since = (today - timedelta(days=WEEK)).isoformat()
+    # Six days back: the Saturday before was already covered by that morning's email.
+    since = (today - timedelta(days=WEEK - 1)).isoformat()
     counts = {"kept": 0, "dismissed": 0, "expired": 0}
     for entry in ledger.values():
         if entry.get("status") in counts and (entry.get("date") or "")[:10] >= since:
@@ -68,8 +70,8 @@ def build_weekly(cands: list[dict], ledger: dict, today: date) -> dict | None:
 
     def facts(c):
         bits = [short_cite({**c, "title": title(c)}), c.get("topic") or "Unsorted"]
-        if c.get("fit") is not None:
-            bits.append(f"fit {c['fit']:.2f}")
+        if inbox.fit_of(c) is not None:
+            bits.append(f"fit {inbox.fit_of(c):.2f}")
         return " · ".join(bits + [_days_phrase(c["days_left"])])
 
     # ── Plain text ──
@@ -79,9 +81,9 @@ def build_weekly(cands: list[dict], ledger: dict, today: date) -> dict | None:
         for c in keep:
             lines += [title(c), "  " + facts(c)]
             if c.get("summary"):
-                lines.append("  " + c["summary"])
-            if c.get("url"):
-                lines.append("  " + c["url"])
+                lines.append("  " + str(c["summary"]))
+            if inbox.safe_url(c.get("url")):
+                lines.append("  " + inbox.safe_url(c.get("url")))
             lines.append("")
     if shown:
         lines += ["Expiring before next Saturday", ""]
@@ -105,7 +107,7 @@ def build_weekly(cands: list[dict], ledger: dict, today: date) -> dict | None:
     if keep:
         parts.append("<h3>Recommended to keep</h3>")
         for c in keep:
-            summary = f"<br>{e(c['summary'])}" if c.get("summary") else ""
+            summary = f"<br>{e(str(c['summary']))}" if c.get("summary") else ""
             parts.append(f'<p><b>{linked(c)}</b><br><span style="color:#666">{e(facts(c))}</span>{summary}</p>')
     if shown:
         items = "".join(f"<li>{linked(c)} ({e(_days_phrase(c['days_left']))})</li>" for c in shown)
@@ -129,7 +131,7 @@ def send_email(subject: str, text: str, html_body: str, to: str, user: str, pass
     msg["Subject"], msg["From"], msg["To"] = subject, user, to
     msg.set_content(text)
     msg.add_alternative(html_body, subtype="html")
-    with smtp_factory(SMTP_HOST, SMTP_PORT) as smtp:
+    with smtp_factory(SMTP_HOST, SMTP_PORT, timeout=SMTP_TIMEOUT) as smtp:
         smtp.login(user, password)
         smtp.send_message(msg)
 
@@ -145,7 +147,7 @@ def send_weekly(today: date | None = None, dry_run: bool = False, env=None, root
         return {"status": "dry_run", **mail}
 
     user = (env.get("GMAIL_USER") or "").strip()
-    password = (env.get("GMAIL_APP_PASSWORD") or "").replace(" ", "")  # Google shows it in four spaced groups
+    password = "".join((env.get("GMAIL_APP_PASSWORD") or "").split())  # Google shows it in four spaced groups
     missing = [name for name, value in (("GMAIL_USER", user), ("GMAIL_APP_PASSWORD", password)) if not value]
     if missing:
         return {"status": "not_configured", "missing": missing}
