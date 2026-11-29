@@ -24,6 +24,7 @@ from src.research_library.linkmap import (
     DEFAULT_MIN_SIMILARITY, DEFAULT_NEIGHBOURS, build_link_graph, nearest_papers,
 )
 from src.research_library.mapview import render_map_html
+from src.research_library.discovery import inbox, keep as discovery_keep, store as discovery_store
 
 def load_subcategories(cached_index: dict) -> dict:
     """Extract {category: {subcategory: [keys]}} from the cached index."""
@@ -35,7 +36,7 @@ def load_subcategories(cached_index: dict) -> dict:
 st.set_page_config(page_title="Research Library", page_icon="📚", layout="wide")
 st.title("📚 Research Library")
 
-mode = st.sidebar.radio("Mode", ["Contents", "Paper Map", "Search & Ask", "Browse Collections",
+mode = st.sidebar.radio("Mode", ["Contents", "Inbox", "Paper Map", "Search & Ask", "Browse Collections",
                                  "Browse Tags", "Recent Papers", "Library Index"])
 
 
@@ -106,6 +107,48 @@ def paper_line(p: dict) -> str:
     title = re.sub(r"<[^>]+>", "", p["title"])
     title = md_safe(title).replace("[", "(").replace("]", ")")
     return f"- [{title}]({paper_link(p)}) · {short_cite(p)}"
+
+
+def render_inbox_card(cand: dict, papers_by_key: dict):
+    """One pending paper: what the Claude Desktop card shows, plus Keep and Dismiss."""
+    with st.container(border=True):
+        title = md_safe(inbox.clean_title(cand.get("title")) or "Untitled").replace("[", "(").replace("]", ")")
+        st.markdown(f"**[{title}]({cand['url']})**" if cand.get("url") else f"**{title}**")
+
+        facts = [short_cite(cand), cand.get("venue") or cand.get("source", ""), cand.get("published", "")]
+        if cand.get("fit") is not None:
+            facts.append(f"fit {cand['fit']:.2f}")
+        if cand.get("recommendation"):
+            facts.append(f"recommend: {cand['recommendation']}")
+        left = cand["days_left"]
+        facts.append("expires at the next run" if left == 0 else f"{left} day{'s' if left != 1 else ''} left")
+        st.caption(md_safe(" · ".join(f for f in facts if f)))
+
+        reason = cand.get("reason") or ""
+        if cand.get("summary"):
+            st.markdown(md_safe(cand["summary"]))
+        elif not cand.get("abstract"):
+            st.caption("No abstract on the source page, so there is no summary.")
+        elif reason.startswith("summary failed"):
+            st.caption(md_safe(f"Summary unavailable ({reason})."))
+        if cand.get("why_it_fits"):
+            st.markdown(md_safe(f"**Why it fits:** {cand['why_it_fits']}"))
+        nearest = [short_cite(papers_by_key[n["key"]]) for n in cand.get("nearest", [])
+                   if n.get("key") in papers_by_key]
+        if nearest:
+            st.caption(md_safe("Nearest owned: " + "; ".join(nearest)))
+        if reason and not reason.startswith("summary failed"):
+            st.caption(md_safe(f"Reason: {reason}"))
+
+        keep_col, dismiss_col, _ = st.columns([1, 1, 6])
+        if keep_col.button("Keep", key=f"keep_{cand['id']}", type="primary"):
+            with st.spinner("Filing in Zotero and looking for the PDF..."):
+                results = discovery_keep.keep_candidates([cand["id"]])
+            st.session_state["inbox_messages"] = [inbox.keep_message(r) for r in results]
+            st.rerun()
+        if dismiss_col.button("Dismiss", key=f"dismiss_{cand['id']}"):
+            discovery_keep.dismiss_candidates([cand["id"]])
+            st.rerun()
 
 
 def by_year_desc(papers: list[dict]) -> list[dict]:
@@ -250,6 +293,53 @@ if mode == "Contents":
         with body_col:
             if topic:
                 render_topic(topic, categories[topic], summaries.get(topic), all_papers)
+
+
+# ── Inbox ─────────────────────────────────────────────────────────────────────
+elif mode == "Inbox":
+    from datetime import date as _date
+
+    for level, text in st.session_state.pop("inbox_messages", []):
+        getattr(st, level)(md_safe(text))
+
+    pending = discovery_store.pending_candidates()
+    if not pending:
+        dates = discovery_store.digest_dates()
+        st.info(f"Nothing pending. The latest digest is from {dates[0]}." if dates
+                else "No digest has been written yet. Run `research-admin discover` to make one.")
+    else:
+        rec_col, topic_col = st.columns(2)
+        recs = rec_col.multiselect("Recommendation", inbox.RECS, default=inbox.RECS)
+        totals = inbox.inbox_view(pending, _date.today())
+        topic = topic_col.selectbox("Topic", ["All"] + totals["topics"])
+        view = inbox.inbox_view(pending, _date.today(), recs=set(recs), topic=None if topic == "All" else topic)
+
+        header = f"{view['total']} pending"
+        if view["expiring"]:
+            header += f" · {view['expiring']} expire at the next run"
+        if view["shown"] != view["total"]:
+            header += f" · showing {view['shown']}"
+        st.caption(header)
+
+        cached = load_cached_index() or {"categories": {}}
+        papers_by_key = {p["key"]: p for c in cached["categories"].values() for p in c.get("papers", [])}
+        for name, cards in view["groups"]:
+            st.subheader(name)
+            for cand in cards:
+                render_inbox_card(cand, papers_by_key)
+
+        if view["shown"]:
+            st.divider()
+            shown_ids = [c["id"] for _, cards in view["groups"] for c in cards]
+            sure = st.checkbox(f"Yes, dismiss all {len(shown_ids)} shown", key="inbox_dismiss_sure")
+            if st.button("Dismiss everything shown", disabled=not sure):
+                done = discovery_keep.dismiss_candidates(shown_ids)
+                count = sum(1 for r in done if r["status"] == "dismissed")
+                st.session_state["inbox_messages"] = [("info", f"Dismissed {count} papers.")]
+                del st.session_state["inbox_dismiss_sure"]
+                st.rerun()
+        else:
+            st.caption("No pending paper matches those filters.")
 
 
 # ── Paper Map ─────────────────────────────────────────────────────────────────

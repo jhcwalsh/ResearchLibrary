@@ -57,6 +57,10 @@ the library owns, scores each candidate against the library's embeddings, picks 
 followed topic, has Haiku summarise them, and writes a digest under `.cache/discovery/`. Nothing is
 added to Zotero by the run.
 
+In the app, the **Inbox** page lists the pending papers, grouped by topic with filters for
+recommendation and topic, and has Keep and Dismiss buttons on each one. It does the same job as
+the Claude Desktop tools below.
+
 In Claude Desktop:
 
 - "What's new?" calls `get_new_papers`: the inbox of pending papers, grouped by topic, each with an

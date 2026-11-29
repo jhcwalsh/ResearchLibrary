@@ -7,7 +7,12 @@
   pending papers by recommendation and topic, groups them by topic (newest first, then fit) and
   counts how many expire at the next run; `keep_message` turns a keep result into one sentence;
   `clean_title` strips HTML tags and entities; `days_left` uses the run's own `EXPIRE_DAYS`.
-- `tests/test_discovery_inbox.py` (6 tests).
+- `tests/test_discovery_inbox.py` (6 tests). 210 offline tests pass.
+- `app.py`: new "Inbox" mode, second in the sidebar. Header count, recommendation and topic
+  filters, a bordered card per paper (`render_inbox_card`) with Keep and Dismiss, and "Dismiss
+  everything shown" behind a confirm tick. README has a line on it.
+- Checked in Chrome: 62 pending, 10 expiring at the next run, cards grouped by topic, an SSRN
+  title with `&amp;` shows as "S&P".
 - Spec and plan: `docs/superpowers/specs/2026-11-28-inbox-page-design.md`,
   `docs/superpowers/plans/2026-11-28-inbox-page.md`.
 
@@ -17,6 +22,8 @@
   functions as the Desktop tools, so the two cannot drift.
 
 **Broken / unsure**
+- Keep, Dismiss and bulk dismiss were not clicked in the browser: they change the real inbox and
+  Zotero. The functions behind them are tested; the button wiring is not.
 - Papers found before the 20 Nov topic rename carry old topic names. Keeping one files it in
   Zotero but it only joins the cached index at the next `research-admin refresh`; the page says so.
 - Discovery fetched nothing on 28 Nov and 5 papers on 27 Nov. Probably Thanksgiving; check Monday.
