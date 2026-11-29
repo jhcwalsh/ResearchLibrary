@@ -10,3 +10,8 @@ venv/
 *.iml
 .cache/
 .claude/
+
+# On the Mini, ~/apps/papers is this clone: its data, logs and job settings stay out of git.
+cache/
+logs/
+.jobs.env

@@ -1,0 +1,11 @@
+.venv
+__pycache__
+.git
+.env
+.cache
+cache
+logs
+tests
+docs
+.superpowers
+.idea

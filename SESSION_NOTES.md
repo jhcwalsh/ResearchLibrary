@@ -100,9 +100,18 @@
   pending ones keep their buttons (`inbox.archive_view`, `first_nonempty`, `status_caption`).
   Checked in Chrome: 26 Nov shows the paper James kept, with its key. The first look showed it
   as "Kept 29 Nov" because the ledger stores UTC; decisions are now dated in local time.
+- Task 6: `Dockerfile`, `docker-compose.yml` (container `papers`, 127.0.0.1:8512, cache bind
+  mount, Pacific time), `.dockerignore`, and `deploy/`: `job.sh` and `backup.sh` (shared
+  `lib.sh`: lock, log, ntfy on failure, a lock older than 3 hours is cleared), three LaunchAgent
+  plists (backup 04:30, daily 05:30, Saturday email 07:00) and `deploy/README.md` with every
+  cutover step, James's dashboard steps and the rollback. `tests/test_deploy_job_script.py`
+  drives `job.sh` under Git Bash with stub docker and curl (5 tests). 266 pass.
+- **Not verified:** the image has never been built (no Docker on the PC); the first build is on
+  the Mini at cutover. The plists parse but have not been loaded by launchd. `backup.sh` has no
+  test of its own (it shares `lib.sh` with `job.sh`).
 
 **Next**
-- Finish tasks 2 to 6 of the Mini plan, then cut over when James says deploy.
+- Cut over when James says deploy: `deploy/README.md`, and task 7 of the plan.
 - Monday: check discovery fetched papers again after the holiday.
 
 ## 2026-11-20: Library update, and a fix to categorisation

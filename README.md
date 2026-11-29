@@ -96,6 +96,13 @@ $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -ExecutionTimeLimit
 Register-ScheduledTask -TaskName "ResearchLibrary Weekly" -Action $action -Trigger $trigger -Settings $settings -Description "Saturday email of the research library's discovery inbox"
 ```
 
+## On the Mini
+
+The app can also run on the Mac Mini at `https://papers.lazyeconomist.com`, behind Cloudflare
+Access, with the daily run, the inbox and the Saturday email living there instead of on the PC
+(`research-admin nightly` is its daily job). [`deploy/README.md`](deploy/README.md) has the
+steps, the settings and the rollback.
+
 ## Tests
 
 ```powershell

@@ -1,0 +1,5 @@
+# Scripts and container files run on the Mini: keep Unix line endings whatever the checkout.
+*.sh text eol=lf
+*.plist text eol=lf
+Dockerfile text eol=lf
+docker-compose.yml text eol=lf

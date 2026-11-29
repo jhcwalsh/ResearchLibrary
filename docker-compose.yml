@@ -1,0 +1,12 @@
+services:
+  papers:
+    build: .
+    container_name: papers
+    restart: unless-stopped        # what brings it back after a reboot
+    env_file: .env
+    environment:
+      TZ: America/Los_Angeles      # "today" and the 14-day expiry mean what they do on the PC
+    ports:
+      - "127.0.0.1:8512:8512"      # loopback only; the tunnel route points at localhost:8512
+    volumes:
+      - ./cache:/app/.cache        # index, embeddings, digests, ledger; survives deploys
