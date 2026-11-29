@@ -80,6 +80,22 @@ $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -ExecutionTimeLimit
 Register-ScheduledTask -TaskName "ResearchLibrary Discover" -Action $action -Trigger $trigger -Settings $settings -Description "Daily paper discovery for the research library"
 ```
 
+### Saturday email
+
+`research-admin weekly` emails what is waiting: the counts, the papers recommended "keep" with
+links and summaries, what expires before the next email, and last week's kept, dismissed and
+expired. It sends through Gmail, so `.env` needs `GMAIL_USER`, `GMAIL_APP_PASSWORD` (a Google
+[app password](https://myaccount.google.com/apppasswords)) and optionally `DIGEST_TO`.
+`research-admin weekly --dry-run` prints the email and sends nothing. No email goes out when
+nothing is pending.
+
+```powershell
+$action  = New-ScheduledTaskAction -Execute "cmd.exe" -Argument '/c cd /d C:\Users\james\PycharmProjects\ResearchLibrary && .venv\Scripts\research-admin.exe weekly' -WorkingDirectory 'C:\Users\james\PycharmProjects\ResearchLibrary'
+$trigger = New-ScheduledTaskTrigger -Weekly -DaysOfWeek Saturday -At 07:00
+$settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Minutes 10)
+Register-ScheduledTask -TaskName "ResearchLibrary Weekly" -Action $action -Trigger $trigger -Settings $settings -Description "Saturday email of the research library's discovery inbox"
+```
+
 ## Tests
 
 ```powershell

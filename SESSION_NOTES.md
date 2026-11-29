@@ -36,8 +36,24 @@
 - Left alone (minor): a summary containing markdown renders as markdown; a paper with no authors
   shows its raw title in the facts line; the button click handlers have no test.
 
+**Saturday email, same day**
+- `research-admin weekly [--dry-run]` (`discovery/weekly.py`, `cli.py`): counts, the "keep"
+  papers with links and summaries, what expires before the next email, counts per topic for the
+  rest, and last week's kept / dismissed / expired. Plain text and HTML, no model calls, nothing
+  sent when nothing is pending. Sends through Gmail over SSL with an app password.
+- `.env.example` has `GMAIL_USER`, `GMAIL_APP_PASSWORD`, `DIGEST_TO`. James's address stays in
+  `.env`, not in git (the repo is on GitHub).
+- Windows task "ResearchLibrary Weekly" registered: Saturdays 07:00, start when available.
+  First run 5 Dec. README has the command.
+- `tests/test_discovery_weekly.py` (10 tests, fake SMTP); 223 pass. Dry run on the real inbox
+  printed: 62 waiting, 8 recommended, 45 expiring before the next email.
+- Spec: `docs/superpowers/specs/2026-11-28-weekly-email-design.md`.
+- **Not done:** no real email has been sent. `.env` has no Gmail settings yet, so until James
+  adds them the task logs "not sent: set GMAIL_USER, GMAIL_APP_PASSWORD" and exits 1.
+
 **Next**
-- A Saturday-morning email of what is waiting, designed separately (how it is sent is open).
+- James: add the three settings to `.env`, then run `research-admin weekly` once to see it land.
+- Monday: check discovery fetched papers again after the holiday.
 
 ## 2026-11-20: Library update, and a fix to categorisation
 

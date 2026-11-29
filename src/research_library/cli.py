@@ -6,6 +6,7 @@ Subcommands:
     links     Regenerate paper_index.md
     contents  Write cited topic summaries for the app's Contents page
     discover  Find new arXiv and SSRN papers in followed topics and write the daily digest
+    weekly    Email what is waiting in the discovery inbox (Saturday mornings)
     download  Attempt to fetch PDFs for items missing attachments
     all       Run refresh, embed, links, contents in order
 
@@ -178,6 +179,26 @@ def cmd_discover(args, log: logging.Logger) -> int:
     return 0
 
 
+def cmd_weekly(args, log: logging.Logger) -> int:
+    from .discovery import weekly
+    try:
+        result = weekly.send_weekly(dry_run=args.dry_run)
+    except Exception as e:  # SMTP refusals and network errors: one line, not a traceback
+        log.error(f"Weekly email failed: {type(e).__name__}: {e}")
+        return 1
+    status = result["status"]
+    if status == "not_configured":
+        log.error(f"Weekly email not sent: set {', '.join(result['missing'])} in .env (see .env.example).")
+        return 1
+    if status == "nothing_pending":
+        log.info("Weekly email: nothing pending, so nothing sent.")
+    elif status == "dry_run":
+        log.info(f"Weekly email (dry run, not sent)\nSubject: {result['subject']}\n\n{result['text']}")
+    else:
+        log.info(f"Weekly email sent to {result['to']}: {result['subject']}")
+    return 0
+
+
 def cmd_download(args, log: logging.Logger) -> int:
     from .downloads import download_missing
     try:
@@ -238,6 +259,10 @@ def build_parser() -> argparse.ArgumentParser:
     p_discover.add_argument("--force-queries", action="store_true", help="Rewrite the per-topic search phrases")
     p_discover.add_argument("--dry-run", action="store_true", help="Fetch and score but write nothing and skip summaries")
     p_discover.set_defaults(func=cmd_discover)
+
+    p_weekly = sub.add_parser("weekly", help="Email what is waiting in the discovery inbox")
+    p_weekly.add_argument("--dry-run", action="store_true", help="Print the email and send nothing")
+    p_weekly.set_defaults(func=cmd_weekly)
 
     p_download = sub.add_parser("download", help="Try to fetch missing PDFs from Zotero items")
     p_download.add_argument("--download", action="store_true", help="Actually attach PDFs (default is dry-run)")
