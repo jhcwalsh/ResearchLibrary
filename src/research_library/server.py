@@ -3,6 +3,9 @@ import mcp.types as types
 from mcp.server import Server
 from mcp.server.stdio import stdio_server
 from .tools import TOOLS, handle_tool
+# Loaded here, not inside the first inbox call: on Windows, loading numpy's DLLs inside a tool
+# call can stall for as long as the input pipe sits idle, which hangs "What's new?".
+from .discovery import handlers as _discovery_handlers  # noqa: F401
 
 server = Server("research-library")
 
