@@ -85,7 +85,8 @@ Register-ScheduledTask -TaskName "ResearchLibrary Discover" -Action $action -Tri
 ### Saturday email
 
 `research-admin weekly` emails what is waiting: the counts, the papers recommended "keep" with
-links and summaries, what expires before the next email, and last week's kept, dismissed and
+links and summaries, the week's other new papers by topic (a link and one line each), what
+expires before the next email, and last week's kept, dismissed and
 expired. It sends through Gmail, so `.env` needs `GMAIL_USER`, `GMAIL_APP_PASSWORD` (a Google
 [app password](https://myaccount.google.com/apppasswords)) and optionally `DIGEST_TO`.
 `research-admin weekly --dry-run` prints the email and sends nothing. No email goes out when

@@ -1,5 +1,25 @@
 ﻿# Session notes
 
+## 2026-11-29 (evening): Server startup fix, week's papers in the email
+
+**Done**
+- Claude Desktop restarted and checked: a fresh copy of the server answers "What's new?" with
+  the moved message.
+- `server.py` now loads the inbox code (and so numpy) when the server starts.
+  New test `tests/test_server_startup.py`.
+- Saturday email has a "New this week" section (`discovery/weekly.py`): every pending paper
+  that arrived this week and is not already in "Recommended to keep", grouped by topic, with
+  a link and the first sentence of its summary. "Everything else" no longer counts them.
+  No model calls. One existing test's expected email changed to match. 281 tests pass.
+
+**Why**
+- Loading numpy inside the first inbox call hung for as long as the server's input pipe sat
+  idle (seen in a stack dump, with a plain-pipe test client on Windows). Not seen in Claude
+  Desktop itself, but the fix is cheap and removes the risk.
+
+**Next**
+- Monday: read `~/apps/papers/logs/daily.log` on the Mini for the first nightly run.
+
 ## 2026-11-29: Live on the Mini
 
 **Done**
