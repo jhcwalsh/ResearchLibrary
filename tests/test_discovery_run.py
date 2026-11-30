@@ -124,3 +124,36 @@ def test_journals_are_skipped_without_a_contact_email(tmp_path, monkeypatch):
     out = run.discover(now=datetime(2026, 11, 29, 5, 30), client=object(), root=tmp_path / "disc", index_path=ip,
                        library=library, embed=lambda texts: np.array([[1, 0.2, 0, 0] for _ in texts], dtype=np.float32), fetchers=fetchers, dry_run=True)
     assert out["fetched"]["journals"] == 0
+
+
+def test_ssrn_abstracts_are_filled_before_scoring_so_the_paper_is_scored_on_its_abstract(tmp_path, monkeypatch):
+    ip, library = _setup(tmp_path)
+    embedded = []
+
+    def fill(cands, mailto):
+        for c in cands:
+            c["abstract"] = "Filled from Crossref."
+        return len(cands)
+
+    def embed(texts):
+        embedded.extend(texts)
+        return np.array([[1, 0.2, 0, 0] for _ in texts], dtype=np.float32)
+
+    ssrn = lambda **kw: [_cand("From SSRN", source="ssrn", arxiv_id="", ssrn_id="77", abstract="")]
+    fetchers = {"arxiv": lambda **kw: [], "ssrn": ssrn, "openalex": lambda **kw: [], "ssrn_abstracts": fill}
+    monkeypatch.setattr(run.summaries, "ensure_queries", lambda *a, **k: {"Big": ["q"], "Small": ["q"]})
+    out = run.discover(now=datetime(2026, 11, 29, 5, 30), client=object(), root=tmp_path / "disc", index_path=ip,
+                       library=library, embed=embed, fetchers=fetchers, dry_run=True)
+    assert any("Filled from Crossref." in t for t in embedded)
+    assert out["abstracts_filled"] == 1
+
+
+def test_a_failing_abstract_lookup_does_not_stop_the_run(tmp_path, monkeypatch):
+    ip, library = _setup(tmp_path)
+    fetchers = {"arxiv": lambda **kw: [_cand("New A")], "ssrn": lambda **kw: [], "openalex": lambda **kw: [],
+                "ssrn_abstracts": lambda cands, mailto: _raise(OSError("down"))}
+    monkeypatch.setattr(run.summaries, "ensure_queries", lambda *a, **k: {"Big": ["q"], "Small": ["q"]})
+    out = run.discover(now=datetime(2026, 11, 29, 5, 30), client=object(), root=tmp_path / "disc", index_path=ip,
+                       library=library, embed=lambda texts: np.array([[1, 0.2, 0, 0] for _ in texts], dtype=np.float32),
+                       fetchers=fetchers, dry_run=True)
+    assert out["new"] == 1 and out["abstracts_filled"] == 0

@@ -170,3 +170,49 @@ def test_fetch_journals_reads_every_page_and_every_prefix(monkeypatch):
 def test_fetch_journals_with_no_prefixes_asks_nothing(monkeypatch):
     calls = _fake_http(monkeypatch, {})
     assert sources.fetch_journals([], since=date(2026, 11, 28), mailto="me@example.org") == [] and calls == []
+
+
+def _ssrn(sid, abstract=""):
+    c = sources._blank_candidate("ssrn")
+    c.update(ssrn_id=sid, title=f"Paper {sid}", abstract=abstract)
+    return c
+
+
+def test_ssrn_papers_get_their_abstract_and_doi_from_crossref_in_one_request(monkeypatch):
+    asked = []
+
+    def get(url, headers=None, timeout=30):
+        asked.append(url)
+        return json.dumps({"message": {"items": [
+            {"DOI": "10.2139/SSRN.111", "abstract": "<jats:p>Funds  beat <jats:italic>the</jats:italic> index.</jats:p>"},
+            {"DOI": "10.2139/ssrn.222"}]}}).encode()
+
+    monkeypatch.setattr(sources, "_http_get", get)
+    arxiv = sources._blank_candidate("arxiv")
+    cands = [_ssrn("111"), _ssrn("222"), _ssrn("333"), _ssrn("444", abstract="already here"), arxiv]
+    assert sources.fill_ssrn_abstracts(cands, mailto="me@example.org") == 1
+    assert cands[0]["abstract"] == "Funds beat the index." and cands[0]["doi"] == "10.2139/ssrn.111"
+    assert cands[1]["abstract"] == "" and cands[2]["abstract"] == "" and cands[2]["doi"] == ""
+    assert cands[3]["abstract"] == "already here"
+    assert len(asked) == 1 and "ssrn.111" in asked[0] and "ssrn.333" in asked[0] and "ssrn.444" not in asked[0]
+    assert "mailto=me%40example.org" in asked[0]
+
+
+def test_a_crossref_failure_leaves_the_papers_as_they_were_and_later_batches_still_run(monkeypatch):
+    calls = []
+
+    def get(url, headers=None, timeout=30):
+        calls.append(url)
+        if len(calls) == 1:
+            raise OSError("crossref is down")
+        return json.dumps({"message": {"items": [{"DOI": "10.2139/ssrn.3", "abstract": "Found."}]}}).encode()
+
+    monkeypatch.setattr(sources, "_http_get", get)
+    cands = [_ssrn("1"), _ssrn("2"), _ssrn("3")]
+    assert sources.fill_ssrn_abstracts(cands, mailto="", batch=2) == 1
+    assert len(calls) == 2 and cands[0]["abstract"] == "" and cands[2]["abstract"] == "Found."
+
+
+def test_no_ssrn_papers_means_no_request(monkeypatch):
+    monkeypatch.setattr(sources, "_http_get", lambda *a, **k: (_ for _ in ()).throw(AssertionError("no call expected")))
+    assert sources.fill_ssrn_abstracts([sources._blank_candidate("arxiv")], mailto="") == 0

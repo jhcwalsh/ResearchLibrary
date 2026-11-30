@@ -23,6 +23,7 @@ DEFAULT_FETCHERS = {
     "ssrn": sources.fetch_ssrn,
     "openalex": sources.fetch_openalex,
     "journals": sources.fetch_journals,
+    "ssrn_abstracts": sources.fill_ssrn_abstracts,  # not a source: fills in what SSRN's feed leaves out
 }
 
 
@@ -107,6 +108,15 @@ def discover(days: int | None = None, force_queries: bool = False, dry_run: bool
     # ── Dedupe, score, pick ──────────────────────────────────────────────────
     cands = sources.drop_owned(sources.merge_candidates(raw), index, ledger)
     step(f"{len(raw)} fetched, {len(cands)} new")
+    # SSRN's feed has no abstracts; get them before scoring, which is far better with one.
+    bare = sum(1 for c in cands if c.get("ssrn_id") and not c.get("abstract"))
+    filled = 0
+    if bare and "ssrn_abstracts" in fetchers:
+        try:
+            filled = fetchers["ssrn_abstracts"](cands, mailto=mailto)
+        except Exception as exc:
+            step(f"  SSRN abstracts failed: {exc}")
+        step(f"  abstracts: {filled} of {bare} SSRN papers filled from Crossref")
     if cands:
         vectors = scoring.embed_candidates(cands, embed=embed)
         scoring.score_candidates(cands, vectors, library, followed)
@@ -117,7 +127,7 @@ def discover(days: int | None = None, force_queries: bool = False, dry_run: bool
     step(f"{len(selected)} selected: " + ", ".join(f"{t} {n}" for t, n in by_topic.items()))
 
     result = {"fetched": fetched, "new": len(cands), "scored": len(cands), "shown": len(selected),
-              "by_topic": by_topic, "digest": None, "expired": 0, "selected": selected}
+              "by_topic": by_topic, "abstracts_filled": filled, "digest": None, "expired": 0, "selected": selected}
     if dry_run:
         step("dry run, nothing written")
         return result

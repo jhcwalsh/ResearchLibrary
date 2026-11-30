@@ -11,6 +11,13 @@
   that arrived this week and is not already in "Recommended to keep", grouped by topic, with
   a link and the first sentence of its summary. "Everything else" no longer counts them.
   No model calls. One existing test's expected email changed to match. 281 tests pass.
+- SSRN papers now get abstracts. Cause: SSRN's feed carries none and its pages refuse scripts,
+  so all 32 SSRN papers in the last 14 digests had no abstract and no summary, and were
+  scored on the title alone. `sources.fill_ssrn_abstracts` asks Crossref (DOI
+  10.2139/ssrn.<id>, 40 per request) after de-duplication and before scoring; `run.py` calls
+  it and logs "abstracts: N of M". Live: 134 of 139 papers from the last five days filled.
+  286 tests pass. Not pushed or deployed; papers already in the inbox are not back-filled.
+- SSRN's feed has nothing approved since 26 Nov (Thanksgiving), which explains the zeros.
 
 **Why**
 - Loading numpy inside the first inbox call hung for as long as the server's input pipe sat

@@ -108,6 +108,37 @@ def parse_ssrn_page(data: dict) -> list[dict]:
     return out
 
 
+SSRN_DOI = "10.2139/ssrn."
+CROSSREF_BATCH = 40  # DOIs per request; keeps the address well under any length limit
+
+
+def fill_ssrn_abstracts(cands: list[dict], mailto: str, batch: int = CROSSREF_BATCH) -> int:
+    """Give SSRN papers the abstract (and DOI) Crossref holds for them. Returns how many were filled.
+
+    SSRN's own feed carries no abstracts and its pages refuse scripts; Crossref lists each
+    paper, abstract included, the day SSRN approves it. A batch that fails is skipped.
+    """
+    todo = {c["ssrn_id"]: c for c in cands if c.get("ssrn_id") and not c.get("abstract")}
+    ids, filled = list(todo), 0
+    for start in range(0, len(ids), batch):
+        params = {"filter": ",".join(f"doi:{SSRN_DOI}{i}" for i in ids[start:start + batch]),
+                  "rows": batch, "select": "DOI,abstract"}
+        if mailto:
+            params["mailto"] = mailto
+        try:
+            items = json.loads(_http_get("https://api.crossref.org/works?" + urlencode(params)))["message"]["items"]
+        except Exception:  # Crossref down or odd reply: these papers stay title-only
+            continue
+        for item in items:
+            doi = (item.get("DOI") or "").lower()
+            abstract = _clean(re.sub(r"<[^>]+>", "", item.get("abstract") or ""))
+            c = todo.get(doi.removeprefix(SSRN_DOI)) if doi.startswith(SSRN_DOI) else None
+            if c is not None and abstract:
+                c["abstract"], c["doi"] = abstract, c.get("doi") or doi
+                filled += 1
+    return filled
+
+
 # ── OpenAlex ──────────────────────────────────────────────────────────────────
 
 def rebuild_abstract(inverted: dict | None) -> str:
