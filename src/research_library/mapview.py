@@ -31,6 +31,13 @@ _TEMPLATE = """<!DOCTYPE html>
   #tip { position: absolute; display: none; background: var(--tip-bg); color: var(--tip-fg); padding: 7px 10px; border-radius: 6px;
          font-size: 12px; max-width: 320px; pointer-events: none; line-height: 1.35; }
   #tip b { font-weight: 600; }
+  .node.pin circle { stroke: var(--hit); stroke-width: 3px; }
+  #pin { position: absolute; left: 10px; right: 10px; bottom: 10px; display: none; background: var(--panel);
+         border: 1px solid var(--border); border-radius: 6px; padding: 7px 10px; font-size: 13px; }
+  #pin a { color: inherit; font-weight: 600; }
+  #pin button { margin-left: 10px; font: inherit; font-size: 12px; cursor: pointer; background: none; color: var(--text);
+                border: 1px solid var(--border); border-radius: 4px; padding: 1px 8px; }
+  #pin .meta { color: var(--muted); }
   #tip .meta { color: var(--tip-meta); }
 </style></head>
 <body>
@@ -38,6 +45,7 @@ _TEMPLATE = """<!DOCTYPE html>
   <svg></svg>
   <div id="legend"></div>
   <div id="tip"></div>
+  <div id="pin"></div>
 </div>
 <script src="__D3__"></script>
 <script>
@@ -107,15 +115,38 @@ function applyVisibility(focus) {
   labelSel.style("display", n => n.hit || (focus && (n === focus || near.has(n.key))) ? null : "none");
 }
 
+// A clicked paper is held: its links stay lit while the pointer visits the papers it joins.
+let pinned = null;
+const pinBar = document.getElementById("pin");
+const links_ = n => `${n.degree} link${n.degree === 1 ? "" : "s"}`;
+function setPinned(n) {
+  pinned = n;
+  nodeSel.classed("pin", d => d === pinned);
+  if (pinned) {
+    const title = /^https?:/i.test(pinned.url || "")
+      ? `<a href="${esc(pinned.url)}" target="_blank" rel="noopener">${esc(pinned.title)}</a>` : `<b>${esc(pinned.title)}</b>`;
+    pinBar.innerHTML = `Holding ${title} <span class="meta">· ${esc(pinned.cite)} · ${links_(pinned)}</span><button type="button">Release</button>`;
+    pinBar.querySelector("button").onclick = () => setPinned(null);
+  }
+  pinBar.style.display = pinned ? "block" : "none";
+  applyVisibility(pinned);
+}
+function openPaper(n) { if (/^https?:/i.test(n.url || "")) window.open(n.url, "_blank", "noopener"); }
+
 nodeSel.on("mouseenter", (ev, n) => {
-    applyVisibility(n);
-    tip.innerHTML = `<b>${esc(n.title)}</b><br><span class="meta">${esc(n.cite)} · ${esc(n.topic)} · ${n.degree} link${n.degree === 1 ? "" : "s"}</span><br><span class="meta">Click to open</span>`;
+    applyVisibility(pinned || n);
+    const hint = n === pinned ? "Click to release · double-click to open"
+      : pinned && neighbours.get(pinned.key).has(n.key) ? "Linked to the held paper · double-click to open"
+      : "Click to hold its links · double-click to open";
+    tip.innerHTML = `<b>${esc(n.title)}</b><br><span class="meta">${esc(n.cite)} · ${esc(n.topic)} · ${links_(n)}</span><br><span class="meta">${hint}</span>`;
     tip.style.display = "block";
     moveTip(ev);
   })
   .on("mousemove", moveTip)
-  .on("mouseleave", () => { applyVisibility(null); tip.style.display = "none"; })
-  .on("click", (ev, n) => { ev.stopPropagation(); window.open(n.url, "_blank", "noopener"); });
+  .on("mouseleave", () => { applyVisibility(pinned); tip.style.display = "none"; })
+  .on("click", (ev, n) => { ev.stopPropagation(); setPinned(n === pinned ? null : n); })
+  .on("dblclick", (ev, n) => { ev.stopPropagation(); setPinned(n); openPaper(n); });
+svg.on("click", () => { if (pinned) setPinned(null); });
 
 function moveTip(ev) {
   const r = wrap.getBoundingClientRect();
@@ -132,9 +163,9 @@ legend.selectAll("div.t").data(topics).join("div").attr("class", "t")
   .on("click", (ev, t) => {
     if (hidden.has(t)) hidden.delete(t); else hidden.add(t);
     legend.selectAll("div.t").classed("off", d => hidden.has(d));
-    applyVisibility(null);
+    applyVisibility(pinned);
   });
-legend.append("div").attr("class", "hint").text("Click a topic to fade it. Hover a paper for its links, click to open.");
+legend.append("div").attr("class", "hint").text("Click a topic to fade it. Hover a paper for its links, click to hold them, double-click to open.");
 applyVisibility(null);
 </script>
 </body></html>

@@ -16,7 +16,15 @@
   scored on the title alone. `sources.fill_ssrn_abstracts` asks Crossref (DOI
   10.2139/ssrn.<id>, 40 per request) after de-duplication and before scoring; `run.py` calls
   it and logs "abstracts: N of M". Live: 134 of 139 papers from the last five days filled.
-  286 tests pass. Not pushed or deployed; papers already in the inbox are not back-filled.
+  286 tests pass. Pushed and deployed to the Mini.
+- Backfill on the Mini (one-off script in the container, digests copied first to
+  `~/apps/papers/logs/discovery-before-backfill-20261129`): of 136 stored papers with no
+  summary, 131 now have an abstract and a Haiku summary; 5 have no abstract anywhere. None of
+  the 136 was pending; they were kept, dismissed or expired. Topic and fit were left as scored.
+- Paper Map (`mapview.py`): a click now holds a paper's links so the pointer can visit the
+  papers it joins; a bar names the held paper (link) with a Release button; click again or
+  on empty space lets go; double-click opens a paper (a single click used to). Seen working
+  in Chrome on a local copy. 288 tests pass. Not pushed or deployed yet.
 - SSRN's feed has nothing approved since 26 Nov (Thanksgiving), which explains the zeros.
 
 **Why**

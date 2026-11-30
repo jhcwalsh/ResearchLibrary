@@ -437,7 +437,8 @@ elif mode == "Paper Map":
         st.caption(f"{s['papers']} papers · {s['links']} links · {s['unlinked']} with no link at this floor. "
                    "A line joins two papers whose title and abstract say similar things "
                    f"(embedding similarity ≥ {floor:.2f}); these are not citations. "
-                   "Hover a dot for its links, click to open the paper, drag to rearrange, scroll to zoom.")
+                   "Hover a dot for its links, click to hold them (click again or use Release to let go), "
+                   "double-click to open the paper, drag to rearrange, scroll to zoom.")
         if graph["nodes"]:
             st.components.v1.html(render_map_html(graph, highlight, height=720), height=740)
 
