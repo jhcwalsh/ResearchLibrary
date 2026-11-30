@@ -6,7 +6,7 @@ A personal Zotero library of investing and finance papers, served to Claude.
   asks questions answered from the papers, reads the cited topic summaries (`get_topic_summary`),
   finds the papers nearest to one it names (`get_nearest_papers`), and works through the daily
   discovery inbox.
-- **Streamlit app** (`app.py`): search and ask, browse, a Contents page with cited topic summaries,
+- **Streamlit app** (`app.py`): search by meaning (with topic and year filters) and ask, browse, a Contents page with cited topic summaries,
   and a Paper Map that draws the library as a graph of similar papers. `Research Library.bat`
   launches it; copy it to the desktop.
 - **Admin CLI** (`research-admin`): builds and refreshes the cached index, embeddings and summaries,

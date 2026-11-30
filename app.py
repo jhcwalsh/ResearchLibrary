@@ -25,6 +25,7 @@ from src.research_library.linkmap import (
     DEFAULT_MIN_SIMILARITY, DEFAULT_NEIGHBOURS, build_link_graph, nearest_papers,
 )
 from src.research_library.mapview import render_map_html
+from src.research_library.search import highlight, library_search, query_terms
 from src.research_library.access import access_problem
 from src.research_library.discovery import inbox, keep as discovery_keep, store as discovery_store
 
@@ -457,18 +458,40 @@ elif mode == "Paper Map":
 
 
 elif mode == "Search & Ask":
+    cached, emb = load_cached_index(), load_embeddings()
     col1, col2 = st.columns([3, 1])
     with col1:
-        query = st.text_input("Search your library", placeholder="e.g. regime switching, asset allocation...")
+        query = st.text_input("Search your library", placeholder="a question, a topic, a title or an author")
     with col2:
         limit = st.number_input("Results", min_value=5, max_value=100, value=20)
 
+    topics_pick, years_pick = [], None
+    if cached and emb:
+        all_years = sorted({int(p["year"]) for c in cached["categories"].values() for p in c["papers"]
+                            if str(p.get("year") or "").isdigit()})
+        f1, f2 = st.columns([3, 2])
+        topics_pick = f1.multiselect("Topics", sorted(cached["categories"]), placeholder="All topics")
+        if len(all_years) > 1:
+            lo, hi = f2.slider("Years", all_years[0], all_years[-1], (all_years[0], all_years[-1]))
+            if (lo, hi) != (all_years[0], all_years[-1]):
+                years_pick = (lo, hi)
+
     if query:
+        hits = None
         with st.spinner("Searching..."):
-            keywords = extract_keywords(query) if len(query.split()) > 3 else query
-            if keywords != query:
-                st.caption(f"Searching for: *{keywords}*")
-            papers = search_papers(keywords, limit=int(limit))
+            if cached and emb:
+                found = library_search(query, cached, emb, limit=int(limit), topics=topics_pick, years=years_pick)
+                hits = found["results"]
+                papers = [{"publication": "", "url": "", "tags": [], **h["paper"]} for h in hits]
+                if found["semantic"]:
+                    st.caption("Ranked by meaning; papers with your words in the title or authors come first.")
+                else:
+                    st.caption("The meaning-based search could not be reached, so this is a plain word match.")
+            else:  # no index yet: Zotero's own keyword search
+                keywords = extract_keywords(query) if len(query.split()) > 3 else query
+                if keywords != query:
+                    st.caption(f"Searching for: *{keywords}*")
+                papers = search_papers(keywords, limit=int(limit))
 
         if not papers:
             st.warning("No papers found.")
@@ -501,7 +524,18 @@ elif mode == "Search & Ask":
                 st.info(answer)
 
             st.divider()
-            for p in papers:
+            terms = query_terms(query)
+            for n, p in enumerate(papers):
+                if hits:
+                    h = hits[n]
+                    bits = [h["topic"]]
+                    if h["semantic"] is not None:
+                        bits.insert(0, f"relevance {h['semantic']:.2f}")
+                    if h["matched"]:
+                        bits.append("your words in the " + ", ".join(h["matched"]))
+                    st.caption(" · ".join(bits))
+                    if h["sentence"]:
+                        st.markdown("> " + highlight(h["sentence"], terms))
                 paper_expander(p)
 
 # ── Browse Collections ────────────────────────────────────────────────────────

@@ -24,7 +24,14 @@
 - Paper Map (`mapview.py`): a click now holds a paper's links so the pointer can visit the
   papers it joins; a bar names the held paper (link) with a Release button; click again or
   on empty space lets go; double-click opens a paper (a single click used to). Seen working
-  in Chrome on a local copy. 288 tests pass. Not pushed or deployed yet.
+  in Chrome on a local copy. Pushed and deployed.
+- Search & Ask now ranks by meaning (new `search.py`, `library_search`): the query is embedded
+  and scored against the library's embeddings, with boosts for the query's words in the
+  title, authors and abstract (a surname-only query puts that author first). Each result
+  shows relevance, topic, where the words matched and the best-matching abstract sentence.
+  Topic and year filters added. Falls back to a word match if Voyage is unreachable, and to
+  Zotero's keyword search when there is no index. Seen in Chrome. 297 tests pass. Not pushed.
+  No "has PDF" filter: the index does not record which papers have a PDF.
 - SSRN's feed has nothing approved since 26 Nov (Thanksgiving), which explains the zeros.
 
 **Why**
