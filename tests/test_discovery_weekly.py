@@ -49,17 +49,19 @@ def test_nothing_pending_builds_no_email():
 def test_email_counts_recommended_expiring_and_the_rest():
     cands = [_c("k1", "2026-11-26", rec="keep", topic="PE"), _c("k2", "2026-11-16", rec="keep"),
              _c("m1", "2026-11-25"), _c("m2", "2026-11-24", topic="PE"),
+             _c("mid", "2026-11-21", topic="PE"),
              _c("old", "2026-11-18", title="Old One"), _c("older", "2026-11-14", title="Older One")]
     mail = weekly.build_weekly(cands, {}, TODAY)
-    assert mail["subject"] == "Research Library: 6 papers waiting, 2 recommended"
+    assert mail["subject"] == "Research Library: 7 papers waiting, 2 recommended"
     text = mail["text"]
-    assert "6 pending · 3 new this week · 3 expire before the next email" in text
+    assert "7 pending · 3 new this week · 3 expire before the next email" in text
     keep_part, rest = text.split("Expiring before next Saturday")
     assert keep_part.index("Paper k1") < keep_part.index("Paper k2")
     assert "https://example.org/k1" in keep_part and "Summary of k1." in keep_part and "2 days left" in keep_part
     expiring, everything_else = rest.split("Everything else")
     assert "Old One" in expiring and "Older One" in expiring and "Paper k2" not in expiring
-    assert "PE: 1" in everything_else and "Risk: 1" in everything_else
+    # m1 and m2 arrived this week, so they are named under "New this week", not counted here
+    assert "PE: 1" in everything_else and "Risk:" not in everything_else
     assert "http://localhost:8501" in text
 
 
@@ -186,3 +188,25 @@ def test_public_address_replaces_the_localhost_footer(tmp_path):
     _seed(tmp_path, [_c("k", "2026-11-27")])
     out = weekly.send_weekly(today=TODAY, env={"PUBLIC_URL": " https://papers.example.org "}, root=tmp_path, dry_run=True)
     assert "https://papers.example.org" in out["text"]
+
+
+def test_this_weeks_papers_are_listed_by_topic_with_a_one_line_summary_and_link():
+    cands = [_c("k1", "2026-11-26", rec="keep", topic="PE"),
+             _c("m1", "2026-11-25", summary="It tests U.S. momentum funds over forty years of data. Second sentence."),
+             _c("m2", "2026-11-24", topic="PE", title="Buyout <b>Fees</b>"),
+             _c("old", "2026-11-18", title="Old One")]
+    mail = weekly.build_weekly(cands, {}, TODAY)
+    section = mail["text"].split("New this week")[1].split("Expiring before next Saturday")[0]
+    assert section.index("PE") < section.index("Buyout Fees") < section.index("Risk") < section.index("Paper m1")
+    assert "It tests U.S. momentum funds over forty years of data." in section and "Second sentence" not in section
+    assert "https://example.org/m1" in section and "https://example.org/m2" in section
+    assert "Paper k1" not in section, "recommended papers are already listed in full above"
+    assert "Old One" not in section, "a paper from an earlier week is not this week's"
+    html_part = mail["html"].split("New this week")[1]
+    assert '<a href="https://example.org/m2">Buyout Fees</a>' in html_part
+    assert "Everything else" not in mail["text"], "papers listed by name are not counted again"
+
+
+def test_a_week_with_no_new_papers_has_no_new_section():
+    mail = weekly.build_weekly([_c("old", "2026-11-18")], {}, TODAY)
+    assert "New this week" not in mail["text"] and "New this week" not in mail["html"]

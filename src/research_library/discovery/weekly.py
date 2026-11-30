@@ -1,4 +1,4 @@
-"""The Saturday email: what is waiting in the inbox, what to keep, what is about to expire.
+"""The Saturday email: what is waiting in the inbox, what to keep, the week's new papers, what is about to expire.
 
 Built from the stored digests and the ledger alone (no model calls) and sent through
 Gmail with an app password. Settings come from .env: GMAIL_USER, GMAIL_APP_PASSWORD
@@ -6,6 +6,7 @@ and DIGEST_TO (which defaults to GMAIL_USER).
 """
 import html
 import os
+import re
 import smtplib
 from datetime import date, timedelta
 from email.message import EmailMessage
@@ -19,6 +20,7 @@ SMTP_TIMEOUT = 30  # seconds; without one a dead network hangs until the task is
 APP_URL = "http://localhost:8501"
 MAX_EXPIRING = 15
 WEEK = 7
+MIN_FIRST_LINE = 40  # a shorter "sentence" is an abbreviation ("U.S."), so keep reading
 
 
 def _plural(n: int, word: str) -> str:
@@ -27,6 +29,16 @@ def _plural(n: int, word: str) -> str:
 
 def _days_phrase(left: int) -> str:
     return "expires at the next run" if left == 0 else f"{_plural(left, 'day')} left"
+
+
+def _first_sentence(summary) -> str:
+    """The opening sentence of a paper's summary: the one line the weekly list has room for."""
+    out = ""
+    for piece in re.split(r"(?<=[.!?])\s+", " ".join(str(summary or "").split())):
+        out = f"{out} {piece}".strip()
+        if len(out) >= MIN_FIRST_LINE:
+            break
+    return out
 
 
 def _last_week(ledger: dict, today: date) -> dict[str, int]:
@@ -56,8 +68,15 @@ def build_weekly(cands: list[dict], ledger: dict, today: date, app_url: str | No
     rest = [c for c in others if c["days_left"] >= WEEK]
     new = sum(1 for c in cards if c["days_left"] > inbox.EXPIRE_DAYS - WEEK)
     going = sum(1 for c in cards if c["days_left"] < WEEK)
+    # This week's arrivals, by topic. Recommended ones are already listed in full above them.
+    fresh: dict[str, list[dict]] = {}
+    for c in rest:
+        if c["days_left"] > inbox.EXPIRE_DAYS - WEEK:
+            fresh.setdefault(c.get("topic") or "Unsorted", []).append(c)
     by_topic: dict[str, int] = {}
     for c in rest:
+        if c["days_left"] > inbox.EXPIRE_DAYS - WEEK:
+            continue  # named in the list above, so not counted again
         topic = c.get("topic") or "Unsorted"
         by_topic[topic] = by_topic.get(topic, 0) + 1
     week = _last_week(ledger, today)
@@ -83,6 +102,12 @@ def build_weekly(cands: list[dict], ledger: dict, today: date, app_url: str | No
             bits.append(f"fit {inbox.fit_of(c):.2f}")
         return " · ".join(bits + [_days_phrase(c["days_left"])])
 
+    def brief(c):
+        bits = [short_cite({**c, "title": title(c)})]
+        if inbox.fit_of(c) is not None:
+            bits.append(f"fit {inbox.fit_of(c):.2f}")
+        return " · ".join(bits)
+
     # ── Plain text ──
     lines = [counts, ""]
     if keep:
@@ -93,6 +118,17 @@ def build_weekly(cands: list[dict], ledger: dict, today: date, app_url: str | No
                 lines.append("  " + str(c["summary"]))
             if inbox.safe_url(c.get("url")):
                 lines.append("  " + inbox.safe_url(c.get("url")))
+            lines.append("")
+    if fresh:
+        lines += ["New this week", ""]
+        for topic in sorted(fresh):
+            lines.append(topic)
+            for c in fresh[topic]:
+                lines.append(f"- {title(c)} ({brief(c)})")
+                if _first_sentence(c.get("summary")):
+                    lines.append("  " + _first_sentence(c.get("summary")))
+                if inbox.safe_url(c.get("url")):
+                    lines.append("  " + inbox.safe_url(c.get("url")))
             lines.append("")
     if shown:
         lines += ["Expiring before next Saturday", ""]
@@ -118,6 +154,15 @@ def build_weekly(cands: list[dict], ledger: dict, today: date, app_url: str | No
         for c in keep:
             summary = f"<br>{e(str(c['summary']))}" if c.get("summary") else ""
             parts.append(f'<p><b>{linked(c)}</b><br><span style="color:#666">{e(facts(c))}</span>{summary}</p>')
+    if fresh:
+        parts.append("<h3>New this week</h3>")
+        for topic in sorted(fresh):
+            items = ""
+            for c in fresh[topic]:
+                line = _first_sentence(c.get("summary"))
+                items += (f'<li>{linked(c)} <span style="color:#666">({e(brief(c))})</span>'
+                          + (f"<br>{e(line)}" if line else "") + "</li>")
+            parts.append(f"<p><b>{e(topic)}</b></p><ul>{items}</ul>")
     if shown:
         items = "".join(f"<li>{linked(c)} ({e(_days_phrase(c['days_left']))})</li>" for c in shown)
         more = f"<p>and {hidden} more</p>" if hidden > 0 else ""
