@@ -1,5 +1,30 @@
 ﻿# Session notes
 
+## 2026-11-30: "Only papers with a PDF" filter on search
+
+**Done**
+- Search commit 7830197 pushed and deployed to the Mini; real searches run in the live
+  container ranked by meaning.
+- New `pdfs.py`: one paged Zotero call lists attachments and writes `.cache/pdf_keys.json`,
+  the keys of papers with a PDF. `research-admin pdfs` builds it; `nightly` runs it before
+  discover (skipped on `--dry-run`; a failure is logged and discover still runs).
+- `library_search` takes `with_pdf`; Search & Ask shows an "Only papers with a PDF" checkbox
+  once the record exists. README updated. Tests: `tests/test_pdfs.py` (3), one in
+  `test_search.py`, nightly tests updated for the new step. 302 pass.
+- Local: 602 PDF keys, 547 of the 749 indexed papers have one. Checkbox seen in Chrome on a
+  local copy (page text read; screenshots timed out).
+
+**Why**: the index is rebuilt only when the paper count changes, so PDFs get their own small
+file that can be refreshed nightly without a rebuild.
+
+**Broken / unsure**
+- A paper kept from the inbox with a PDF is not in the record until the next nightly run.
+- One library record has the authors' names as its title (Chambers, Dimson, Ilmanen).
+
+**Next**
+- On the Mini, run `research-admin pdfs` once after deploying, or wait for the nightly job.
+- Full-text (PDF) search remains the next search step.
+
 ## 2026-11-29 (evening): Server startup fix, week's papers in the email
 
 **Done**

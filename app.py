@@ -26,6 +26,7 @@ from src.research_library.linkmap import (
 )
 from src.research_library.mapview import render_map_html
 from src.research_library.search import highlight, library_search, query_terms
+from src.research_library.pdfs import load_pdf_keys
 from src.research_library.access import access_problem
 from src.research_library.discovery import inbox, keep as discovery_keep, store as discovery_store
 
@@ -465,7 +466,7 @@ elif mode == "Search & Ask":
     with col2:
         limit = st.number_input("Results", min_value=5, max_value=100, value=20)
 
-    topics_pick, years_pick = [], None
+    topics_pick, years_pick, pdf_pick = [], None, None
     if cached and emb:
         all_years = sorted({int(p["year"]) for c in cached["categories"].values() for p in c["papers"]
                             if str(p.get("year") or "").isdigit()})
@@ -475,12 +476,16 @@ elif mode == "Search & Ask":
             lo, hi = f2.slider("Years", all_years[0], all_years[-1], (all_years[0], all_years[-1]))
             if (lo, hi) != (all_years[0], all_years[-1]):
                 years_pick = (lo, hi)
+        pdf_keys = load_pdf_keys()
+        if pdf_keys is not None and st.checkbox("Only papers with a PDF"):
+            pdf_pick = pdf_keys
 
     if query:
         hits = None
         with st.spinner("Searching..."):
             if cached and emb:
-                found = library_search(query, cached, emb, limit=int(limit), topics=topics_pick, years=years_pick)
+                found = library_search(query, cached, emb, limit=int(limit), topics=topics_pick, years=years_pick,
+                                       with_pdf=pdf_pick)
                 hits = found["results"]
                 papers = [{"publication": "", "url": "", "tags": [], **h["paper"]} for h in hits]
                 if found["semantic"]:

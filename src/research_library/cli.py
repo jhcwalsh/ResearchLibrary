@@ -8,6 +8,7 @@ Subcommands:
     discover  Find new arXiv and SSRN papers in followed topics and write the daily digest
     weekly    Email what is waiting in the discovery inbox (Saturday mornings)
     nightly   Refresh the library if Zotero changed, then run discover (the Mini's daily job)
+    pdfs      Record which papers have a PDF in Zotero (for the app's "has a PDF" filter)
     download  Attempt to fetch PDFs for items missing attachments
     all       Run refresh, embed, links, contents in order
 
@@ -170,6 +171,12 @@ def cmd_contents(args, log: logging.Logger) -> int:
     return 1 if result["failed"] else 0
 
 
+def cmd_pdfs(args, log: logging.Logger) -> int:
+    from .pdfs import refresh_pdf_keys
+    log.info(f"PDFs: {refresh_pdf_keys()} papers have a PDF in Zotero.")
+    return 0
+
+
 def _inbox_moved(log: logging.Logger) -> bool:
     """True, with one error line, on a machine whose inbox has moved to the Mini."""
     from .discovery import store
@@ -219,7 +226,8 @@ def cmd_weekly(args, log: logging.Logger) -> int:
 
 
 def cmd_nightly(args, log: logging.Logger) -> int:
-    """The Mini's daily job: refresh, embed and summarise only after a rebuild, then discover.
+    """The Mini's daily job: refresh, embed and summarise only after a rebuild, note which papers
+    have a PDF, then discover.
 
     A failed step is logged and the later steps still run; the exit code says whether any failed.
     """
@@ -245,6 +253,8 @@ def cmd_nightly(args, log: logging.Logger) -> int:
     if refreshed and refreshed[0] == 0 and refreshed[1]:
         step("embed", lambda: cmd_embed(argparse.Namespace(force=True), log))
         step("contents", lambda: cmd_contents(argparse.Namespace(force=False), log))
+    if not dry:
+        step("pdfs", lambda: cmd_pdfs(argparse.Namespace(), log))
     step("discover", lambda: cmd_discover(
         argparse.Namespace(days=None, force_queries=False, dry_run=dry), log))
 
@@ -319,6 +329,9 @@ def build_parser() -> argparse.ArgumentParser:
     p_weekly = sub.add_parser("weekly", help="Email what is waiting in the discovery inbox")
     p_weekly.add_argument("--dry-run", action="store_true", help="Print the email and send nothing")
     p_weekly.set_defaults(func=cmd_weekly)
+
+    p_pdfs = sub.add_parser("pdfs", help="Record which papers have a PDF in Zotero")
+    p_pdfs.set_defaults(func=cmd_pdfs)
 
     p_nightly = sub.add_parser("nightly", help="Refresh if Zotero changed, then discover (the Mini's daily job)")
     p_nightly.add_argument("--dry-run", action="store_true", help="Only check the library and dry-run discover")

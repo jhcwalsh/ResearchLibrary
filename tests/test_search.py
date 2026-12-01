@@ -81,3 +81,8 @@ def test_highlight_bolds_the_query_words_in_a_sentence_and_nothing_else():
     assert search.highlight("Rebalancing costs are small, as cost data show.", ["rebalancing", "cost"]) == \
         "**Rebalancing** **costs** are small, as **cost** data show."
     assert search.highlight("Nothing here.", ["regime"]) == "Nothing here."
+
+
+def test_the_pdf_filter_keeps_only_papers_with_a_pdf():
+    out = search.library_search("portfolio", INDEX, EMB, embed_query=_toward(1, 0, 0), with_pdf={"B", "C"})
+    assert {r["paper"]["key"] for r in out["results"]} == {"B", "C"}

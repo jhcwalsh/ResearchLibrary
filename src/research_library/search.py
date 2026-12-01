@@ -51,12 +51,14 @@ def _cover(terms: list[str], text) -> float:
 
 
 def library_search(query: str, index: dict, emb: dict, embed_query=None, limit: int = 20,
-                   topics: list[str] | None = None, years: tuple[int, int] | None = None) -> dict:
+                   topics: list[str] | None = None, years: tuple[int, int] | None = None,
+                   with_pdf: set[str] | None = None) -> dict:
     """Rank the library against `query`.
 
     Returns {"semantic": bool, "results": [{paper, topic, score, semantic, matched, sentence}]}.
     `semantic` on a result is its similarity to the query (None when the fallback ran);
     `matched` lists where the query's own words were found: title, author, abstract.
+    `with_pdf`, when given, is the set of paper keys to keep (the papers that have a PDF).
     """
     if embed_query is None:
         from .embeddings import _embed_query as embed_query
@@ -75,7 +77,7 @@ def library_search(query: str, index: dict, emb: dict, embed_query=None, limit: 
     results = []
     for i, key in enumerate(emb["keys"]):
         p, topic = papers.get(key), emb["paper_cats"][i]
-        if p is None or (wanted_topics and topic not in wanted_topics):
+        if p is None or (wanted_topics and topic not in wanted_topics) or (with_pdf is not None and key not in with_pdf):
             continue
         if years:
             year = int(p["year"]) if str(p.get("year") or "").isdigit() else None
