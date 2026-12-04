@@ -86,3 +86,27 @@ def test_highlight_bolds_the_query_words_in_a_sentence_and_nothing_else():
 def test_the_pdf_filter_keeps_only_papers_with_a_pdf():
     out = search.library_search("portfolio", INDEX, EMB, embed_query=_toward(1, 0, 0), with_pdf={"B", "C"})
     assert {r["paper"]["key"] for r in out["results"]} == {"B", "C"}
+
+
+FULLTEXT = {"keys": ["C", "C", "D"],
+            "texts": ["Intro to regimes. Nothing here.", "Later we measure the expense of altering positions in detail. More.",
+                      "A paper without an abstract discusses turnover."],
+            "vectors": np.array([[0, 0, 1], [1, 0, 0], [0, 1, 0]], dtype=np.float32)}
+
+
+def test_a_passage_inside_the_pdf_lifts_a_paper_whose_abstract_does_not_match():
+    plain = search.library_search("expense of altering positions", INDEX, EMB, embed_query=_toward(1, 0, 0))
+    deep = search.library_search("expense of altering positions", INDEX, EMB, embed_query=_toward(1, 0, 0),
+                                 fulltext=FULLTEXT)
+    rank = lambda out: [r["paper"]["key"] for r in out["results"]].index("C")
+    assert rank(deep) < rank(plain)
+    hit = next(r for r in deep["results"] if r["paper"]["key"] == "C")
+    assert hit["passage"] == "Later we measure the expense of altering positions in detail."
+    assert "full text" in hit["matched"] and hit["semantic"] == 1.0
+
+
+def test_no_passage_is_shown_when_the_abstract_is_the_better_match():
+    out = search.library_search("expense of altering positions", INDEX, EMB, embed_query=_toward(1, 0, 0),
+                                fulltext=FULLTEXT)
+    hit = next(r for r in out["results"] if r["paper"]["key"] == "A")
+    assert hit["passage"] == ""

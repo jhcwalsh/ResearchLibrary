@@ -6,7 +6,7 @@ A personal Zotero library of investing and finance papers, served to Claude.
   asks questions answered from the papers, reads the cited topic summaries (`get_topic_summary`),
   finds the papers nearest to one it names (`get_nearest_papers`), and works through the daily
   discovery inbox.
-- **Streamlit app** (`app.py`): search by meaning (with topic, year and has-a-PDF filters) and ask, browse, a Contents page with cited topic summaries,
+- **Streamlit app** (`app.py`): search by meaning, inside the PDFs as well as the abstracts (with topic, year and has-a-PDF filters), and ask, browse, a Contents page with cited topic summaries,
   and a Paper Map that draws the library as a graph of similar papers. `Research Library.bat`
   launches it; copy it to the desktop.
 - **Admin CLI** (`research-admin`): builds and refreshes the cached index, embeddings and summaries,
@@ -46,6 +46,7 @@ Claude Desktop config (`%APPDATA%\Claude\claude_desktop_config.json`):
 | `research-admin download [--download] [--limit N]` | Find free PDFs for papers that have none (dry run by default) |
 | `research-admin discover [--days N] [--force-queries] [--dry-run]` | Daily paper discovery (below) |
 | `research-admin pdfs` | Record which papers have a PDF in Zotero, for the search page's filter (the nightly job does this) |
+| `research-admin fulltext [--limit N]` | Read the text of PDFs from Zotero's full-text index, cut it into passages and embed them, for searching inside the papers. Only papers not yet in the store are read, so the first run does the whole library (about $1 of Voyage calls) and later runs only new papers (the nightly job does this) |
 | `research-admin all [--force]` | refresh, embed, links, contents in order |
 
 Every command logs to `.cache/refresh_log.txt`.

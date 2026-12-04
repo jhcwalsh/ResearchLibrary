@@ -1,5 +1,5 @@
-"""The app's library search: ranked by meaning, with exact words in the title, authors and
-abstract as a boost, so a vague question and a surname both find the right papers.
+"""The app's library search: ranked by meaning (abstracts, and passages inside the PDFs when that
+store is built), with exact words in the title, authors and abstract as a boost, so a vague question and a surname both find the right papers.
 
 Works from the cached index and embeddings; the only network call is embedding the query.
 If that fails the search falls back to the words alone.
@@ -12,6 +12,7 @@ TITLE_WEIGHT = 0.30     # all the query's words in the title
 AUTHOR_WEIGHT = 0.35    # all of them among the author names
 ABSTRACT_WEIGHT = 0.05
 PHRASE_BONUS = 0.15     # the query, word for word, inside the title
+PASSAGE_CHARS = 500      # the most of a PDF passage to show under a result
 NAMES_ONLY_BONUS = 1.0  # every word is an author's name: the user is asking for that author
 
 _STOP = set("a an and are as at be by can do does for from how in into is it its of on or that the their this to "
@@ -52,13 +53,16 @@ def _cover(terms: list[str], text) -> float:
 
 def library_search(query: str, index: dict, emb: dict, embed_query=None, limit: int = 20,
                    topics: list[str] | None = None, years: tuple[int, int] | None = None,
-                   with_pdf: set[str] | None = None) -> dict:
+                   with_pdf: set[str] | None = None, fulltext: dict | None = None) -> dict:
     """Rank the library against `query`.
 
-    Returns {"semantic": bool, "results": [{paper, topic, score, semantic, matched, sentence}]}.
+    Returns {"semantic": bool, "results": [{paper, topic, score, semantic, matched, sentence, passage}]}.
     `semantic` on a result is its similarity to the query (None when the fallback ran);
     `matched` lists where the query's own words were found: title, author, abstract.
     `with_pdf`, when given, is the set of paper keys to keep (the papers that have a PDF).
+    `fulltext`, when given, is the store of PDF passages (fulltext.load_fulltext): a paper is
+    then scored on its best passage if that beats its abstract, and `passage` is the sentence
+    from that passage to show ("" when the abstract was the better match).
     """
     if embed_query is None:
         from .embeddings import _embed_query as embed_query
@@ -68,9 +72,16 @@ def library_search(query: str, index: dict, emb: dict, embed_query=None, limit: 
             papers.setdefault(p["key"], p)
     terms = query_terms(query)
     try:
-        sims = np.asarray(emb["vectors"]) @ np.asarray(embed_query(query), dtype=np.float32)
+        qvec = np.asarray(embed_query(query), dtype=np.float32)
+        sims = np.asarray(emb["vectors"]) @ qvec
     except Exception:  # no key, no network, service down: words only
         sims = None
+
+    best_chunk: dict[str, tuple[float, int]] = {}  # paper key -> (similarity, passage number)
+    if sims is not None and fulltext and len(fulltext["keys"]):
+        chunk_sims = np.asarray(fulltext["vectors"]) @ qvec
+        for j in np.argsort(-chunk_sims):
+            best_chunk.setdefault(fulltext["keys"][j], (float(chunk_sims[j]), int(j)))
 
     wanted_topics = set(topics or [])
     phrase = " ".join(terms)
@@ -93,9 +104,14 @@ def library_search(query: str, index: dict, emb: dict, embed_query=None, limit: 
         if sims is None and boost == 0:
             continue
         semantic = float(sims[i]) if sims is not None else None
+        matched = [name for name, hit in (("title", title), ("author", author), ("abstract", abstract)) if hit]
+        passage = ""
+        if key in best_chunk and best_chunk[key][0] > semantic:
+            semantic, j = best_chunk[key]
+            passage = best_sentence(fulltext["texts"][j], terms)[:PASSAGE_CHARS]
+            matched.append("full text")
         results.append({"paper": p, "topic": topic, "score": (semantic or 0.0) + boost, "semantic": semantic,
-                        "matched": [name for name, hit in (("title", title), ("author", author), ("abstract", abstract)) if hit],
-                        "sentence": best_sentence(p.get("abstract"), terms)})
+                        "matched": matched, "sentence": best_sentence(p.get("abstract"), terms), "passage": passage})
     results.sort(key=lambda r: -r["score"])
     return {"semantic": sims is not None, "results": results[:max(1, int(limit))]}
 

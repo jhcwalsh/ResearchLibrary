@@ -9,6 +9,7 @@ Subcommands:
     weekly    Email what is waiting in the discovery inbox (Saturday mornings)
     nightly   Refresh the library if Zotero changed, then run discover (the Mini's daily job)
     pdfs      Record which papers have a PDF in Zotero (for the app's "has a PDF" filter)
+    fulltext  Read and embed the text of PDFs not yet in the full-text search store
     download  Attempt to fetch PDFs for items missing attachments
     all       Run refresh, embed, links, contents in order
 
@@ -177,6 +178,23 @@ def cmd_pdfs(args, log: logging.Logger) -> int:
     return 0
 
 
+def cmd_fulltext(args, log: logging.Logger) -> int:
+    """Bring the full-text store up to date: only papers it has not read cost anything."""
+    from .analysis import load_cached_index
+    from .fulltext import build_fulltext, pdf_attachments
+    from .pdfs import _fetch_attachments
+    index = load_cached_index()
+    if not index:
+        log.error("Full text: no library index. Run `research-admin refresh` first.")
+        return 1
+    keys = [p["key"] for c in index["categories"].values() for p in c["papers"]]
+    out = build_fulltext(keys, pdf_attachments(_fetch_attachments()), limit=args.limit, progress=log.info)
+    log.info(f"Full text: {out['added']} papers added, {out['no_text']} with no text in Zotero, "
+             f"{out['failed']} failed, {out['removed']} removed; store holds {out['papers']} papers, "
+             f"{out['chunks']} passages.")
+    return 1 if out["failed"] else 0
+
+
 def _inbox_moved(log: logging.Logger) -> bool:
     """True, with one error line, on a machine whose inbox has moved to the Mini."""
     from .discovery import store
@@ -227,7 +245,7 @@ def cmd_weekly(args, log: logging.Logger) -> int:
 
 def cmd_nightly(args, log: logging.Logger) -> int:
     """The Mini's daily job: refresh, embed and summarise only after a rebuild, note which papers
-    have a PDF, then discover.
+    have a PDF, read any new PDFs for full-text search, then discover.
 
     A failed step is logged and the later steps still run; the exit code says whether any failed.
     """
@@ -255,6 +273,7 @@ def cmd_nightly(args, log: logging.Logger) -> int:
         step("contents", lambda: cmd_contents(argparse.Namespace(force=False), log))
     if not dry:
         step("pdfs", lambda: cmd_pdfs(argparse.Namespace(), log))
+        step("fulltext", lambda: cmd_fulltext(argparse.Namespace(limit=None), log))
     step("discover", lambda: cmd_discover(
         argparse.Namespace(days=None, force_queries=False, dry_run=dry), log))
 
@@ -332,6 +351,10 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_pdfs = sub.add_parser("pdfs", help="Record which papers have a PDF in Zotero")
     p_pdfs.set_defaults(func=cmd_pdfs)
+
+    p_fulltext = sub.add_parser("fulltext", help="Read and embed PDFs not yet in the full-text store")
+    p_fulltext.add_argument("--limit", type=int, default=None, help="Read at most N papers this run")
+    p_fulltext.set_defaults(func=cmd_fulltext)
 
     p_nightly = sub.add_parser("nightly", help="Refresh if Zotero changed, then discover (the Mini's daily job)")
     p_nightly.add_argument("--dry-run", action="store_true", help="Only check the library and dry-run discover")

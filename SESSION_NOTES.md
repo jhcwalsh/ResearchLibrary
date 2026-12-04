@@ -1,5 +1,32 @@
 ﻿# Session notes
 
+## 2026-12-03: Search inside the PDFs
+
+**Done**
+- PDF filter (42d9bf9) pushed and deployed; `research-admin pdfs` run on the Mini (602 PDFs).
+- New `fulltext.py`: reads each paper's text from Zotero's full-text index, cuts off the
+  reference list, drops tables and garbled passages, cuts the rest into ~3,000-character
+  passages and embeds them. Store: `.cache/fulltext.npz` (vectors) and
+  `.cache/fulltext_chunks.json` (passages). A build only reads papers not yet stored.
+- `research-admin fulltext [--limit N]`; `nightly` runs it after `pdfs` (not on `--dry-run`).
+- `library_search(..., fulltext=)`: a paper is scored on its best passage when that beats its
+  abstract, and the result carries the passage's best sentence. Search & Ask has a "Search
+  inside the PDFs" checkbox (on by default once the store exists) and shows the passage.
+- Local build: 540 papers, 9,991 passages, about $1 of Voyage calls, 30 minutes. Seen in
+  Chrome on a local copy. 317 tests pass.
+
+**Why**: reference lists made every paper citing a famous title match it, and tables matched
+at random, so both are left out. Zotero's index saves downloading and parsing PDFs.
+
+**Broken / unsure**
+- While adding the nightly step, a nightly test that did not stub it started a real build
+  from pytest (about 50 papers embedded before I stopped it). The test now stubs both steps.
+- Ranking with passages was checked by eye on five queries, not measured.
+- 7 PDFs have no text in Zotero's index; an appendix after the references is not searched.
+
+**Next**
+- Deploy, then copy the two store files to the Mini (or pay about $1 to rebuild there).
+
 ## 2026-11-30: "Only papers with a PDF" filter on search
 
 **Done**

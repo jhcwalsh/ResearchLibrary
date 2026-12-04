@@ -27,6 +27,7 @@ from src.research_library.linkmap import (
 from src.research_library.mapview import render_map_html
 from src.research_library.search import highlight, library_search, query_terms
 from src.research_library.pdfs import load_pdf_keys
+from src.research_library.fulltext import FULLTEXT_PATH, load_fulltext
 from src.research_library.access import access_problem
 from src.research_library.discovery import inbox, keep as discovery_keep, store as discovery_store
 
@@ -73,6 +74,12 @@ def extract_keywords(query):
         }]
     )
     return response_text(msg).strip()
+
+
+@st.cache_resource(max_entries=1, show_spinner="Loading the PDF text...")
+def cached_fulltext(mtime: float):
+    """The PDF passages, loaded once per build of the store (the argument is the file's age)."""
+    return load_fulltext()
 
 
 def ask_claude(question, papers, use_fulltext=False):
@@ -466,7 +473,7 @@ elif mode == "Search & Ask":
     with col2:
         limit = st.number_input("Results", min_value=5, max_value=100, value=20)
 
-    topics_pick, years_pick, pdf_pick = [], None, None
+    topics_pick, years_pick, pdf_pick, fulltext_pick = [], None, None, None
     if cached and emb:
         all_years = sorted({int(p["year"]) for c in cached["categories"].values() for p in c["papers"]
                             if str(p.get("year") or "").isdigit()})
@@ -477,15 +484,19 @@ elif mode == "Search & Ask":
             if (lo, hi) != (all_years[0], all_years[-1]):
                 years_pick = (lo, hi)
         pdf_keys = load_pdf_keys()
-        if pdf_keys is not None and st.checkbox("Only papers with a PDF"):
+        c1, c2 = st.columns(2)
+        if pdf_keys is not None and c1.checkbox("Only papers with a PDF"):
             pdf_pick = pdf_keys
+        if FULLTEXT_PATH.exists() and c2.checkbox("Search inside the PDFs", value=True,
+                                                  help="Also matches passages in the papers' full text"):
+            fulltext_pick = cached_fulltext(FULLTEXT_PATH.stat().st_mtime)
 
     if query:
         hits = None
         with st.spinner("Searching..."):
             if cached and emb:
                 found = library_search(query, cached, emb, limit=int(limit), topics=topics_pick, years=years_pick,
-                                       with_pdf=pdf_pick)
+                                       with_pdf=pdf_pick, fulltext=fulltext_pick)
                 hits = found["results"]
                 papers = [{"publication": "", "url": "", "tags": [], **h["paper"]} for h in hits]
                 if found["semantic"]:
@@ -536,10 +547,15 @@ elif mode == "Search & Ask":
                     bits = [h["topic"]]
                     if h["semantic"] is not None:
                         bits.insert(0, f"relevance {h['semantic']:.2f}")
-                    if h["matched"]:
-                        bits.append("your words in the " + ", ".join(h["matched"]))
+                    where = [m for m in h["matched"] if m != "full text"]
+                    if where:
+                        bits.append("your words in the " + ", ".join(where))
+                    if h.get("passage"):
+                        bits.append("best match is inside the PDF")
                     st.caption(" · ".join(bits))
-                    if h["sentence"]:
+                    if h.get("passage"):
+                        st.markdown("> " + highlight(h["passage"], terms))
+                    elif h["sentence"]:
                         st.markdown("> " + highlight(h["sentence"], terms))
                 paper_expander(p)
 
