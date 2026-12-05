@@ -28,6 +28,9 @@
   the PDF text (questions from PDF passages: 12 to 25 of 30). It also showed papers with no
   PDF text sinking under near-equal passage matches, so a passage must now beat the abstract
   by 0.03 (`PASSAGE_DISCOUNT`) to replace it. 328 tests pass.
+- All four commits pushed and deployed (Mini at ab92bc9); `weekly --dry-run` there shows the
+  overview. The Mini's index, embeddings, PDF record and topic summaries copied to this PC
+  (old ones in `.cache/before-mini-copy-20261204/`), so Desktop now sees all 776 papers.
 
 **Broken / unsure (4 Dec)**
 - The Desktop server reads this PC's `.cache`; the nightly job runs on the Mini, so the PC's
