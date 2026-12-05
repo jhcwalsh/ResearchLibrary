@@ -9,6 +9,16 @@
   PDF passages when the store exists; results may carry `passage` and `matched`.
   `fulltext.cached_fulltext()` keeps the store in memory until the file changes. The tool's
   two old tests were rewritten for the new behaviour, one added. 318 pass.
+- Zotero records fixed (James's say-so): 11 wrong titles replaced with the title read from
+  each PDF's first page (e.g. "DAVID CHAMBERS, ELROY DIMSON, AND ANTTI ILMANEN" is now "The
+  Norway Model"); garbled authors on TDC7URSY set to Ang and Piazzesi; "Street, Franklin"
+  (an address) removed from TNQCTXMF. Old values in
+  `.cache/zotero-title-fixes-20261204-before.json`. The `<i>` tags in 27 titles are Zotero's
+  own italics, so they stay in Zotero and `app.py` strips them from result headings instead.
+- 25 of the 26 kept SSRN papers with no abstract in Zotero now have one, copied from the
+  Mini's backfilled digests; "The Making and Meaning of ESG" has none on Crossref.
+- Cached index patched for those 36 papers on the PC and the Mini (one-off script; copy kept
+  as `library_index.before-resync-20261204.json`), then `embed --force` on both.
 
 **Broken / unsure (4 Dec)**
 - The Desktop server reads this PC's `.cache`; the nightly job runs on the Mini, so the PC's

@@ -222,7 +222,7 @@ def render_topic(name: str, cat: dict, summary: dict | None, papers_by_key: dict
 
 def paper_expander(p):
     """Render a single paper expander with metadata, full-text, and annotations."""
-    with st.expander(f"{p['title']} ({p['year'] or '?'})"):
+    with st.expander(f"{re.sub(r'<[^>]+>', '', p['title'])} ({p['year'] or '?'})"):  # Zotero titles carry <i> tags
         st.markdown(format_paper(p))
         if p["abstract"]:
             st.markdown(f"**Abstract:** {p['abstract']}")
