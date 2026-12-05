@@ -31,6 +31,10 @@
 - All four commits pushed and deployed (Mini at ab92bc9); `weekly --dry-run` there shows the
   overview. The Mini's index, embeddings, PDF record and topic summaries copied to this PC
   (old ones in `.cache/before-mini-copy-20261204/`), so Desktop now sees all 776 papers.
+- `research-admin pull` (new `pull.py`): copies the Mini's index, embeddings, PDF record,
+  topic summaries and PDF text to this PC over scp, from `PULL_FROM` in `.env` (shape in
+  `.env.example`). Files land as `<name>.pull` and are swapped in only if the index and
+  embeddings both arrive and the index parses. Run for real: 776 papers. 332 tests pass.
 
 **Broken / unsure (4 Dec)**
 - The Desktop server reads this PC's `.cache`; the nightly job runs on the Mini, so the PC's

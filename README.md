@@ -48,6 +48,7 @@ Claude Desktop config (`%APPDATA%\Claude\claude_desktop_config.json`):
 | `research-admin pdfs` | Record which papers have a PDF in Zotero, for the search page's filter (the nightly job does this) |
 | `research-admin fulltext [--limit N]` | Read the text of PDFs from Zotero's full-text index, cut it into passages and embed them, for searching inside the papers. Only papers not yet in the store are read, so the first run does the whole library (about $1 of Voyage calls) and later runs only new papers (the nightly job does this) |
 | `research-admin evalsearch [--make N]` | Score the search ranking: for each saved question (`eval/search_questions.json`, written by Haiku from sampled papers) report where its paper lands, on abstracts only and with the PDF text |
+| `research-admin pull` | On the PC: copy the Mini's index, embeddings, PDF record and PDF text here over scp (`PULL_FROM` in `.env`), so Claude Desktop sees the papers kept on the Mini. Nothing is replaced unless the index and embeddings both arrive |
 | `research-admin all [--force]` | refresh, embed, links, contents in order |
 
 Every command logs to `.cache/refresh_log.txt`.

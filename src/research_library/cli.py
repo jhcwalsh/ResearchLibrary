@@ -10,6 +10,7 @@ Subcommands:
     nightly   Refresh the library if Zotero changed, then run discover (the Mini's daily job)
     pdfs      Record which papers have a PDF in Zotero (for the app's "has a PDF" filter)
     fulltext  Read and embed the text of PDFs not yet in the full-text search store
+    pull      Copy the Mini's library files (index, embeddings, PDF text) to this machine
     evalsearch  Score the search ranking on a saved set of questions (--make writes the set)
     download  Attempt to fetch PDFs for items missing attachments
     all       Run refresh, embed, links, contents in order
@@ -223,6 +224,23 @@ def cmd_evalsearch(args, log: logging.Logger) -> int:
     return 0
 
 
+def cmd_pull(args, log: logging.Logger) -> int:
+    import os
+    from . import pull
+    source = (os.environ.get("PULL_FROM") or "").strip()
+    if not source:
+        log.error("Pull: set PULL_FROM in .env to the Mini's cache folder, as user@host:folder (see .env.example).")
+        return 1
+    out = pull.pull_cache(source)
+    if out["error"]:
+        log.error(f"Pull: {out['error']}. Nothing was replaced.")
+        return 1
+    log.info(f"Pull: copied {', '.join(out['copied'])}; the library now has {out['papers']} papers."
+             + (f" Not on the Mini: {', '.join(out['missing'])}." if out["missing"] else "")
+             + " Restart Claude Desktop to use it.")
+    return 0
+
+
 def _inbox_moved(log: logging.Logger) -> bool:
     """True, with one error line, on a machine whose inbox has moved to the Mini."""
     from .discovery import store
@@ -388,6 +406,9 @@ def build_parser() -> argparse.ArgumentParser:
     p_eval.add_argument("--make", type=int, default=None, metavar="N",
                         help="Write a fresh set of N questions with Haiku first (default set: 60)")
     p_eval.set_defaults(func=cmd_evalsearch)
+
+    p_pull = sub.add_parser("pull", help="Copy the Mini's library files to this machine")
+    p_pull.set_defaults(func=cmd_pull)
 
     p_nightly = sub.add_parser("nightly", help="Refresh if Zotero changed, then discover (the Mini's daily job)")
     p_nightly.add_argument("--dry-run", action="store_true", help="Only check the library and dry-run discover")
