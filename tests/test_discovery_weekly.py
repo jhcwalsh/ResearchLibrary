@@ -210,3 +210,58 @@ def test_this_weeks_papers_are_listed_by_topic_with_a_one_line_summary_and_link(
 def test_a_week_with_no_new_papers_has_no_new_section():
     mail = weekly.build_weekly([_c("old", "2026-11-18")], {}, TODAY)
     assert "New this week" not in mail["text"] and "New this week" not in mail["html"]
+
+
+def test_a_written_overview_of_the_weeks_papers_opens_the_email():
+    seen = []
+
+    def writer(papers):
+        seen.extend(p["id"] for p in papers)
+        return "Private equity fees dominate <this> week."
+
+    cands = [_c("k1", "2026-11-26", rec="keep", topic="PE"), _c("m1", "2026-11-25"), _c("old", "2026-11-18")]
+    mail = weekly.build_weekly(cands, {}, TODAY, overview_writer=writer)
+    assert sorted(seen) == ["k1", "m1"], "only this week's arrivals are summarised"
+    text = mail["text"]
+    assert text.index("This week in brief") < text.index("Private equity fees dominate <this> week.") \
+        < text.index("Recommended to keep")
+    assert "Private equity fees dominate &lt;this&gt; week." in mail["html"]
+
+
+def test_the_email_still_goes_when_the_overview_cannot_be_written():
+    def broken(papers):
+        raise RuntimeError("model unavailable")
+
+    for writer in (broken, lambda papers: None, None):
+        mail = weekly.build_weekly([_c("m1", "2026-11-25")], {}, TODAY, overview_writer=writer)
+        assert "This week in brief" not in mail["text"] and "Paper m1" in mail["text"]
+
+
+def test_no_overview_is_asked_for_in_a_week_with_no_new_papers():
+    called = []
+    weekly.build_weekly([_c("old", "2026-11-18")], {}, TODAY, overview_writer=lambda p: called.append(1) or "x")
+    assert called == []
+
+
+def test_write_overview_gives_the_model_each_paper_and_returns_its_text():
+    from types import SimpleNamespace
+    asked = {}
+
+    class Client:
+        class messages:
+            @staticmethod
+            def create(**kw):
+                asked.update(kw)
+                return SimpleNamespace(stop_reason="end_turn",
+                                       content=[SimpleNamespace(type="text", text="  Two themes stand out.  ")])
+
+    out = weekly.write_overview([_c("m1", "2026-11-25", topic="PE", title="Buyout Fees")], client=Client)
+    prompt = asked["messages"][0]["content"]
+    assert out == "Two themes stand out." and "Buyout Fees" in prompt and "PE" in prompt and "Summary of m1." in prompt
+
+
+def test_send_weekly_passes_the_overview_writer_through(tmp_path):
+    _seed(tmp_path, [_c("m1", "2026-11-27")])
+    out = weekly.send_weekly(today=TODAY, dry_run=True, env=ENV, root=tmp_path,
+                             overview_writer=lambda papers: "A quiet week.")
+    assert "A quiet week." in out["text"]

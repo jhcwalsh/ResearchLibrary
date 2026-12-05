@@ -226,7 +226,7 @@ def cmd_weekly(args, log: logging.Logger) -> int:
     if _inbox_moved(log):
         return 1
     try:
-        result = weekly.send_weekly(dry_run=args.dry_run)
+        result = weekly.send_weekly(dry_run=args.dry_run, overview_writer=weekly.write_overview)
     except Exception as e:  # SMTP refusals and network errors: one line, not a traceback
         log.error(f"Weekly email failed: {type(e).__name__}: {e}")
         return 1

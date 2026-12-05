@@ -86,7 +86,8 @@ Register-ScheduledTask -TaskName "ResearchLibrary Discover" -Action $action -Tri
 
 ### Saturday email
 
-`research-admin weekly` emails what is waiting: the counts, the papers recommended "keep" with
+`research-admin weekly` emails what is waiting: the counts, a short written overview of the week's
+new papers (one Haiku call), the papers recommended "keep" with
 links and summaries, the week's other new papers by topic (a link and one line each), what
 expires before the next email, and last week's kept, dismissed and
 expired. It sends through Gmail, so `.env` needs `GMAIL_USER`, `GMAIL_APP_PASSWORD` (a Google

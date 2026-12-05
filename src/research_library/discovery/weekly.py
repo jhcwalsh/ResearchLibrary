@@ -1,7 +1,7 @@
 """The Saturday email: what is waiting in the inbox, what to keep, the week's new papers, what is about to expire.
 
-Built from the stored digests and the ledger alone (no model calls) and sent through
-Gmail with an app password. Settings come from .env: GMAIL_USER, GMAIL_APP_PASSWORD
+Built from the stored digests and the ledger and sent through Gmail with an app password.
+The one model call is the short "This week in brief" paragraph; without it the email still goes. Settings come from .env: GMAIL_USER, GMAIL_APP_PASSWORD
 and DIGEST_TO (which defaults to GMAIL_USER).
 """
 import html
@@ -13,6 +13,7 @@ from email.message import EmailMessage
 from pathlib import Path
 
 from ..contents import short_cite
+from ..llm import HAIKU, response_text
 from . import inbox, store
 
 SMTP_HOST, SMTP_PORT = "smtp.gmail.com", 465
@@ -51,10 +52,31 @@ def _last_week(ledger: dict, today: date) -> dict[str, int]:
     return counts
 
 
-def build_weekly(cands: list[dict], ledger: dict, today: date, app_url: str | None = None) -> dict | None:
+def write_overview(papers: list[dict], client=None) -> str | None:
+    """A few plain sentences on what this week's new papers are about (one Haiku call)."""
+    if not papers:
+        return None
+    if client is None:
+        import anthropic
+        client = anthropic.Anthropic()
+    listing = "\n".join(f"- [{p.get('topic') or 'Unsorted'}] {inbox.clean_title(p.get('title')) or 'Untitled'}: "
+                        f"{' '.join(str(p.get('summary') or '').split())}" for p in papers)
+    prompt = ("These working papers arrived this week in an investor's research inbox, each with its topic "
+              "and a summary:\n\n" + listing + "\n\nWrite three or four plain sentences, as one paragraph, on "
+              "what the week's papers are about: the main themes, and anything unusual or that several papers "
+              "share. Name a paper only where it helps. No headings, no lists, no preamble, no advice.")
+    response = client.messages.create(model=HAIKU, max_tokens=2000, output_config={"effort": "low"},
+                                      messages=[{"role": "user", "content": prompt}])
+    return " ".join(response_text(response).split()) or None
+
+
+def build_weekly(cands: list[dict], ledger: dict, today: date, app_url: str | None = None,
+                 overview_writer=None) -> dict | None:
     """Subject, plain text and HTML for the week's email, or None when nothing is pending.
 
     `app_url` is the app's public address (the Mini); without it the footer explains the PC route.
+    `overview_writer`, given this week's new papers, returns the "This week in brief" paragraph;
+    if it is missing, fails or returns nothing, the email is built without that section.
     """
     view = inbox.inbox_view(cands, today)
     cards = [c for _topic, group in view["groups"] for c in group]
@@ -80,6 +102,13 @@ def build_weekly(cands: list[dict], ledger: dict, today: date, app_url: str | No
         topic = c.get("topic") or "Unsorted"
         by_topic[topic] = by_topic.get(topic, 0) + 1
     week = _last_week(ledger, today)
+    this_week = [c for c in cards if c["days_left"] > inbox.EXPIRE_DAYS - WEEK]
+    overview = None
+    if overview_writer and this_week:
+        try:
+            overview = overview_writer(this_week)
+        except Exception:  # the model call is a nicety; the list of papers is the email
+            overview = None
 
     subject = f"Research Library: {_plural(len(cards), 'paper')} waiting, {len(keep)} recommended"
     counts = f"{len(cards)} pending · {new} new this week · {going} expire before the next email"
@@ -110,6 +139,8 @@ def build_weekly(cands: list[dict], ledger: dict, today: date, app_url: str | No
 
     # ── Plain text ──
     lines = [counts, ""]
+    if overview:
+        lines += ["This week in brief", "", overview, ""]
     if keep:
         lines += ["Recommended to keep", ""]
         for c in keep:
@@ -149,6 +180,8 @@ def build_weekly(cands: list[dict], ledger: dict, today: date, app_url: str | No
         return f'<a href="{e(url)}">{e(title(c))}</a>' if url else e(title(c))
 
     parts = [f"<p>{e(counts)}</p>"]
+    if overview:
+        parts.append(f"<h3>This week in brief</h3><p>{e(overview)}</p>")
     if keep:
         parts.append("<h3>Recommended to keep</h3>")
         for c in keep:
@@ -190,11 +223,11 @@ def send_email(subject: str, text: str, html_body: str, to: str, user: str, pass
 
 
 def send_weekly(today: date | None = None, dry_run: bool = False, env=None, root: Path | None = None,
-                smtp_factory=smtplib.SMTP_SSL) -> dict:
+                smtp_factory=smtplib.SMTP_SSL, overview_writer=None) -> dict:
     """Build the email and send it. Status is sent, dry_run, nothing_pending or not_configured."""
     env = os.environ if env is None else env
     mail = build_weekly(store.pending_candidates(root), store.load_ledger(root), today or date.today(),
-                        app_url=(env.get("PUBLIC_URL") or "").strip() or None)
+                        app_url=(env.get("PUBLIC_URL") or "").strip() or None, overview_writer=overview_writer)
     if mail is None:
         return {"status": "nothing_pending"}
     if dry_run:

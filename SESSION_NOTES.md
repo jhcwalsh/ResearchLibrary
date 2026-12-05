@@ -19,6 +19,9 @@
   Mini's backfilled digests; "The Making and Meaning of ESG" has none on Crossref.
 - Cached index patched for those 36 papers on the PC and the Mini (one-off script; copy kept
   as `library_index.before-resync-20261204.json`), then `embed --force` on both.
+- Saturday email opens with "This week in brief": one Haiku call (`weekly.write_overview`)
+  writes a paragraph on the week's new papers. A failed call just leaves the section out.
+  Tried on the Mini's 61 pending papers (built locally, nothing sent). 323 tests pass.
 
 **Broken / unsure (4 Dec)**
 - The Desktop server reads this PC's `.cache`; the nightly job runs on the Mini, so the PC's
