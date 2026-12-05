@@ -118,9 +118,12 @@ TOOLS: list[types.Tool] = [
     types.Tool(
         name="semantic_search",
         description=(
-            "Semantic (embedding-based) search over the library using Voyage AI. "
-            "Finds papers by meaning rather than keyword match — prefer this over search_papers "
-            "for conceptual queries. Requires the embeddings cache (built via `research-admin embed`)."
+            "Search the library by meaning (Voyage embeddings), the same ranking as the app's search page. "
+            "Matches abstracts and, where the PDF text store is built, passages inside the papers; the "
+            "query's words in a title or author name lift a paper, so a surname or a title works too. "
+            "Prefer this over search_papers. A result may carry `passage` (the sentence inside the PDF "
+            "that matched best) and `matched` (where the query's words were found). "
+            "Requires the embeddings cache (built via `research-admin embed`)."
         ),
         inputSchema={
             "type": "object",
@@ -631,19 +634,30 @@ async def handle_tool(name: str, arguments: dict) -> list[types.TextContent]:
 # ── Index-aware / semantic handlers ───────────────────────────────────────────
 
 async def _handle_semantic_search(arguments: dict) -> list[types.TextContent]:
-    from . import embeddings
-    try:
-        hits = embeddings.search(arguments["query"], top_k=arguments.get("limit", 20))
-    except FileNotFoundError as e:
-        return _text(str(e))
-    index = _load_cached_index()
+    """The same ranking as the app's search page: meaning first (abstracts, and passages inside
+    the PDFs when that store is built), with the query's words in the title or authors as a boost."""
+    from . import embeddings, fulltext
+    from .search import library_search
+    index, emb = _load_cached_index(), embeddings.load_embeddings()
+    if not index:
+        return _text("No library index cached. Run `research-admin refresh` first.")
+    if emb is None:
+        return _text(f"No embeddings cache at {embeddings.EMBEDDINGS_PATH}. Run `research-admin embed`.")
+    found = library_search(arguments["query"], index, emb, limit=arguments.get("limit", 20),
+                           fulltext=fulltext.cached_fulltext())
     papers = []
-    for h in hits:
-        paper = _hydrate_paper(h["key"], index)
-        if paper:
-            papers.append({**paper, "score": round(h["score"], 4), "category": h["category"]})
+    for r in found["results"]:
+        paper = {**r["paper"], "score": round(r["score"], 4), "category": r["topic"]}
+        if r["matched"]:
+            paper["matched"] = r["matched"]
+        if r["passage"]:
+            paper["passage"] = r["passage"]
+        papers.append(paper)
     if not papers:
         return _text("No papers found.")
+    if not found["semantic"]:
+        return _text("The embedding service could not be reached, so these are plain word matches:\n"
+                     + json.dumps(papers, indent=2))
     return _text(json.dumps(papers, indent=2))
 
 

@@ -186,6 +186,20 @@ def build_fulltext(paper_keys: list[str], attachments: dict[str, str], fetch_tex
             "papers": len(store["done"]), "chunks": len(store["keys"])}
 
 
+_cached: tuple[float, dict | None] | None = None
+
+
+def cached_fulltext() -> dict | None:
+    """load_fulltext, kept in memory until the store on disk changes (the MCP server's use)."""
+    global _cached
+    if not FULLTEXT_PATH.exists():
+        return None
+    stamp = FULLTEXT_PATH.stat().st_mtime
+    if _cached is None or _cached[0] != stamp:
+        _cached = (stamp, load_fulltext())
+    return _cached[1]
+
+
 def load_fulltext(path: Path | None = None, text_path: Path | None = None) -> dict | None:
     """{"keys": paper key per passage, "texts": passages, "vectors": float32}, or None if never built."""
     store = _read(path or FULLTEXT_PATH, text_path or FULLTEXT_TEXT_PATH)

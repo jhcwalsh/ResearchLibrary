@@ -104,29 +104,43 @@ class TestGetCategoryPapers:
 
 # ── semantic_search ───────────────────────────────────────────────────────────
 
+def _emb():
+    import numpy as np
+    return {"keys": ["K1", "K2", "K3"], "paper_cats": ["Regime Switching", "Regime Switching", "Risk Premia"],
+            "vectors": np.array([[0, 0, 1], [1, 0, 0], [0.8, 0.6, 0]], dtype=np.float32)}
+
+
+def _query_vec(query):
+    import numpy as np
+    return np.array([1, 0, 0], dtype=np.float32)
+
+
 @pytest.mark.asyncio
 class TestSemanticSearch:
-    async def test_hydrates_hits_from_cached_index(self, fake_index_file):
+    async def test_ranks_by_meaning_and_returns_papers_from_the_index(self, fake_index_file):
         from research_library.tools import handle_tool
-
-        fake_hits = [
-            {"key": "K2", "score": 0.92, "category": "Regime Switching"},
-            {"key": "K3", "score": 0.81, "category": "Risk Premia"},
-        ]
-        with patch("research_library.embeddings.search", return_value=fake_hits):
-            result = await handle_tool("semantic_search",
-                                       {"query": "threshold risk premium"})
+        with patch("research_library.embeddings.load_embeddings", return_value=_emb()),                 patch("research_library.embeddings._embed_query", _query_vec),                 patch("research_library.fulltext.cached_fulltext", return_value=None):
+            result = await handle_tool("semantic_search", {"query": "regime shifts in volatility", "limit": 2})
         data = json.loads(result[0].text)
         assert [p["key"] for p in data] == ["K2", "K3"]
-        assert data[0]["category"] == "Regime Switching"
-        assert data[0]["score"] == 0.92
+        assert data[0]["category"] == "Regime Switching" and data[0]["score"] == 1.0
+        assert data[0]["title"] == "Threshold paper"
+
+    async def test_a_passage_inside_a_pdf_can_lift_a_paper_and_is_returned(self, fake_index_file):
+        import numpy as np
+        from research_library.tools import handle_tool
+        store = {"keys": ["K1"], "texts": ["Intro. Volatility shifts between regimes in our sample."],
+                 "vectors": np.array([[1, 0, 0]], dtype=np.float32)}
+        with patch("research_library.embeddings.load_embeddings", return_value=_emb()),                 patch("research_library.embeddings._embed_query", _query_vec),                 patch("research_library.fulltext.cached_fulltext", return_value=store):
+            result = await handle_tool("semantic_search", {"query": "regime shifts in volatility"})
+        k1 = next(p for p in json.loads(result[0].text) if p["key"] == "K1")
+        assert k1["score"] == 1.0 and k1["passage"] == "Volatility shifts between regimes in our sample."
 
     async def test_missing_embeddings_returns_message(self, fake_index_file):
         from research_library.tools import handle_tool
-        with patch("research_library.embeddings.search",
-                   side_effect=FileNotFoundError("no embeddings.npz")):
+        with patch("research_library.embeddings.load_embeddings", return_value=None):
             result = await handle_tool("semantic_search", {"query": "x"})
-        assert "no embeddings.npz" in result[0].text
+        assert "research-admin embed" in result[0].text
 
 
 # ── ask_library ───────────────────────────────────────────────────────────────

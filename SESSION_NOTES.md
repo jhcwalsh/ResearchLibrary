@@ -1,5 +1,19 @@
 ﻿# Session notes
 
+## 2026-12-04: Desktop search, record fixes, email overview, ranking check
+
+**Done**
+- Search-inside-the-PDFs (1ba1f1e) pushed and deployed; the two store files copied to the
+  Mini's `cache/` and checked with a real search in the container.
+- Claude Desktop's `semantic_search` tool now uses the app's ranking (`library_search`), with
+  PDF passages when the store exists; results may carry `passage` and `matched`.
+  `fulltext.cached_fulltext()` keeps the store in memory until the file changes. The tool's
+  two old tests were rewritten for the new behaviour, one added. 318 pass.
+
+**Broken / unsure (4 Dec)**
+- The Desktop server reads this PC's `.cache`; the nightly job runs on the Mini, so the PC's
+  PDF text store only grows when `research-admin fulltext` is run here.
+
 ## 2026-12-03: Search inside the PDFs
 
 **Done**
