@@ -22,6 +22,12 @@
 - Saturday email opens with "This week in brief": one Haiku call (`weekly.write_overview`)
   writes a paragraph on the week's new papers. A failed call just leaves the section out.
   Tried on the Mini's 61 pending papers (built locally, nothing sent). 323 tests pass.
+- Search ranking measured (`search_eval.py`, `research-admin evalsearch`): Haiku wrote 60
+  questions, half from abstracts and half from passages in the body of PDFs, saved in
+  `eval/search_questions.json`. Paper ranked first: 40 of 60 on abstracts only, 53 of 60 with
+  the PDF text (questions from PDF passages: 12 to 25 of 30). It also showed papers with no
+  PDF text sinking under near-equal passage matches, so a passage must now beat the abstract
+  by 0.03 (`PASSAGE_DISCOUNT`) to replace it. 328 tests pass.
 
 **Broken / unsure (4 Dec)**
 - The Desktop server reads this PC's `.cache`; the nightly job runs on the Mini, so the PC's

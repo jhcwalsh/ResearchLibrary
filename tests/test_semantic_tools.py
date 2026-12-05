@@ -134,7 +134,7 @@ class TestSemanticSearch:
         with patch("research_library.embeddings.load_embeddings", return_value=_emb()),                 patch("research_library.embeddings._embed_query", _query_vec),                 patch("research_library.fulltext.cached_fulltext", return_value=store):
             result = await handle_tool("semantic_search", {"query": "regime shifts in volatility"})
         k1 = next(p for p in json.loads(result[0].text) if p["key"] == "K1")
-        assert k1["score"] == 1.0 and k1["passage"] == "Volatility shifts between regimes in our sample."
+        assert k1["score"] == 0.97 and k1["passage"] == "Volatility shifts between regimes in our sample."
 
     async def test_missing_embeddings_returns_message(self, fake_index_file):
         from research_library.tools import handle_tool

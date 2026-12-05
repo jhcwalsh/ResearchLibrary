@@ -12,6 +12,10 @@ TITLE_WEIGHT = 0.30     # all the query's words in the title
 AUTHOR_WEIGHT = 0.35    # all of them among the author names
 ABSTRACT_WEIGHT = 0.05
 PHRASE_BONUS = 0.15     # the query, word for word, inside the title
+# Taken off a passage's similarity before it may replace the abstract's. A paper has dozens of
+# passages and so dozens of chances at a high match; without this, papers with no PDF text sink.
+# 0.03 scored best on eval/search_questions.json (research-admin evalsearch).
+PASSAGE_DISCOUNT = 0.03
 PASSAGE_CHARS = 500      # the most of a PDF passage to show under a result
 NAMES_ONLY_BONUS = 1.0  # every word is an author's name: the user is asking for that author
 
@@ -106,8 +110,8 @@ def library_search(query: str, index: dict, emb: dict, embed_query=None, limit: 
         semantic = float(sims[i]) if sims is not None else None
         matched = [name for name, hit in (("title", title), ("author", author), ("abstract", abstract)) if hit]
         passage = ""
-        if key in best_chunk and best_chunk[key][0] > semantic:
-            semantic, j = best_chunk[key]
+        if key in best_chunk and best_chunk[key][0] - PASSAGE_DISCOUNT > semantic:
+            semantic, j = best_chunk[key][0] - PASSAGE_DISCOUNT, best_chunk[key][1]
             passage = best_sentence(fulltext["texts"][j], terms)[:PASSAGE_CHARS]
             matched.append("full text")
         results.append({"paper": p, "topic": topic, "score": (semantic or 0.0) + boost, "semantic": semantic,

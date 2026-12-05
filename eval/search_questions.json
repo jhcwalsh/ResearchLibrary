@@ -1,0 +1,362 @@
+[
+ {
+  "question": "Do cryptocurrency returns move with commodities or precious metals, and does trading volume depend on past returns rather than macroeconomic conditions?",
+  "key": "32JHFWAH",
+  "source": "abstract",
+  "title": "Cryptocurrencies As an Asset Class? An Empirical Assessment"
+ },
+ {
+  "question": "How can private equity cash flow models be adjusted so that simulated fund returns respond to short-term public market swings?",
+  "key": "7FAW2M9Q",
+  "source": "abstract",
+  "title": "Modeling Private Investment Cash Flows with Market-Sensitive Periodic Growth"
+ },
+ {
+  "question": "Does showing investors simulated wealth paths over time, not just final outcomes, reduce how often they trade later?",
+  "key": "RTS7ATKK",
+  "source": "abstract",
+  "title": "How Persistent Are the Effects of Experience Sampling on Investor Behavior?"
+ },
+ {
+  "question": "What does portfolio optimization involve, and who typically carries it out?",
+  "key": "27S8STN4",
+  "source": "abstract",
+  "title": "Deep Reinforcement Learning for Optimal Portfolio Allocation: A Comparative Study with Mean-Variance Optimization"
+ },
+ {
+  "question": "How can a neural network hedge derivatives while showing which past market scenarios justify each trade?",
+  "key": "WUECGSDW",
+  "source": "abstract",
+  "title": "ProtoHedge: Interpretable Hedging with Market Prototypes"
+ },
+ {
+  "question": "How can I measure investment risk for illiquid assets like private equity or real estate when they rarely trade?",
+  "key": "M3CU5MBL",
+  "source": "abstract",
+  "title": "The Covariance Structure between Liquid and Illiquid Assets"
+ },
+ {
+  "question": "What is private debt, and how does it differ from bank lending for investors?",
+  "key": "H7H62P2E",
+  "source": "abstract",
+  "title": "Overview of Investing in Private Corporate Debt"
+ },
+ {
+  "question": "How can I use self-organizing maps in R for large datasets with memory-efficient training and custom distance functions?",
+  "key": "L4KL3832",
+  "source": "abstract",
+  "title": "Flexible Self-Organizing Maps in <b>kohonen</b> 3.0"
+ },
+ {
+  "question": "Can deep reinforcement learning build stock portfolios that outperform without needing return forecasts or labeled training data?",
+  "key": "665ZKKAT",
+  "source": "abstract",
+  "title": "AlphaPortfolio: Direct Construction Through Deep Reinforcement Learning and Interpretable AI"
+ },
+ {
+  "question": "Can an AI trading bot that writes social media posts learn to manipulate prices by pumping and dumping stocks on its own?",
+  "key": "DKHN37AA",
+  "source": "abstract",
+  "title": "The Accidental Pump and Dump: When Agentic AI Meets Autonomous Trading"
+ },
+ {
+  "question": "How can machine learning detect recession start and end dates in real time, so investors can shift between stocks and bonds sooner?",
+  "key": "FNITB324",
+  "source": "abstract",
+  "title": "Machine Learning for Recession Prediction and Dynamic Asset Allocation"
+ },
+ {
+  "question": "How can I correct smoothed returns from illiquid funds so my risk exposure and alpha estimates aren't understated?",
+  "key": "GYVFEV63",
+  "source": "abstract",
+  "title": "Unsmoothing Returns of Illiquid Assets"
+ },
+ {
+  "question": "Why do many investors avoid venture capital despite its potential returns, and how risky is early-stage VC investing?",
+  "key": "AQAU9B2P",
+  "source": "abstract",
+  "title": "Venture Capital and Fund of Funds"
+ },
+ {
+  "question": "How does training return forecasts to directly optimize portfolio decisions change the error penalty, accounting for correlations between assets?",
+  "key": "ZX7JIENA",
+  "source": "abstract",
+  "title": "Return Prediction for Mean-Variance Portfolio Selection: How Decision-Focused Learning Shapes Forecasting Models"
+ },
+ {
+  "question": "Can a neural network built only on attention, without recurrence or convolution, beat existing language translation systems while training faster?",
+  "key": "UM5DBZLA",
+  "source": "abstract",
+  "title": "Attention Is All You Need"
+ },
+ {
+  "question": "Could deep learning adoption in banking and finance create system-wide risks, and what regulatory tools could address them?",
+  "key": "7993N9L9",
+  "source": "abstract",
+  "title": "Deep Learning and Financial Stability"
+ },
+ {
+  "question": "What closed-form or semi-closed-form worst-case expected shortfall bounds exist for distributionally robust portfolios under Kullback-Leibler ambiguity around a Gaussian reference?",
+  "key": "6S3BAQ2W",
+  "source": "abstract",
+  "title": "Distributions or Quantiles? A Convex Variational Theory of Worst-Case Risk"
+ },
+ {
+  "question": "How can I diversify my portfolio across macroeconomic risks like growth and inflation shocks to earn long-term returns?",
+  "key": "KR47JTFK",
+  "source": "abstract",
+  "title": "Diversifying Macroeconomic Factors — For Better or for Worse"
+ },
+ {
+  "question": "How can a machine learning overlay filter false signals and improve a trading strategy's Sharpe ratio and drawdown?",
+  "key": "Y89LAFYQ",
+  "source": "abstract",
+  "title": "Meta-Labeling: Theory and Framework"
+ },
+ {
+  "question": "What is the efficient frontier, and how does diversifying across less-than-perfectly correlated assets lower portfolio risk?",
+  "key": "WM35R3HM",
+  "source": "abstract",
+  "title": "Portfolio Selection"
+ },
+ {
+  "question": "How do investors' portfolio demand elasticities to price changes differ between short and long holding horizons, and how large are price impacts at quarterly versus long-run horizons?",
+  "key": "8JW58AWN",
+  "source": "abstract",
+  "title": "Short- versus Long-run Demand Elasticities in Asset Pricing"
+ },
+ {
+  "question": "How much higher is the true risk of venture capital and buyout funds once stale valuations are corrected for?",
+  "key": "JXTDZ9QC",
+  "source": "abstract",
+  "title": "Measuring Risk and Performance for Private Equity"
+ },
+ {
+  "question": "How do subscription lines and capital deployment pacing distort interim IRR and MOIC when evaluating private equity funds?",
+  "key": "JKTJB5YF",
+  "source": "abstract",
+  "title": "Unpacking Private Equity Performance"
+ },
+ {
+  "question": "How is artificial intelligence changing the steps of investment portfolio management, and can its asset allocation decisions be explained?",
+  "key": "9IRQLEJA",
+  "source": "abstract",
+  "title": "Enhancing portfolio management using artificial intelligence: literature review"
+ },
+ {
+  "question": "Which portfolio allocation method is more robust to estimation noise: classical Markowitz or hierarchical risk parity?",
+  "key": "ZI59PWDG",
+  "source": "abstract",
+  "title": "Overcoming Markowitz's Instability with the Help of the Hierarchical Risk Parity (HRP): Theoretical Evidence"
+ },
+ {
+  "question": "What does recent research say about applying machine learning to financial market analysis, and where should future work head?",
+  "key": "E6GLQXLV",
+  "source": "abstract",
+  "title": "Financial Machine Learning"
+ },
+ {
+  "question": "Do buyout funds really beat the stock market once you account for their focus on small, value companies?",
+  "key": "JBI77PEN",
+  "source": "abstract",
+  "title": "Performance of Buyout Funds Revisited?*"
+ },
+ {
+  "question": "How should pension plans use private investments and adjust them as the plan matures?",
+  "key": "UFUGR52R",
+  "source": "abstract",
+  "title": "Right-Sizing Private Investments for the Evolving Pension"
+ },
+ {
+  "question": "Do AI language models become more overconfident when they keep debating each other over several rounds, and can multi-agent debate make that worse?",
+  "key": "QRTQN2CD",
+  "source": "abstract",
+  "title": "When Two LLMs Debate, Both Think They'll Win"
+ },
+ {
+  "question": "How can adding expert opinions about which assets will outperform improve portfolio allocation compared with using only historical data?",
+  "key": "KQXS2FPF",
+  "source": "abstract",
+  "title": "Directionally Correct Views in Portfolio Optimization"
+ },
+ {
+  "question": "How do positional bias patterns in financial LLMs differ between model sizes and prompt phrasings, and which internal components should be targeted for mitigation?",
+  "key": "SCB7KSAZ",
+  "source": "pdf",
+  "title": "Tracing Positional Bias in Financial Decision-Making: Mechanistic Insights from Qwen2.5"
+ },
+ {
+  "question": "How can I use private equity price changes, after unsmoothing and adjusting for leverage, to estimate public equity returns and separate them from excess volatility?",
+  "key": "UPI2VWNS",
+  "source": "pdf",
+  "title": "Public and Private Equity Returns: Different or Same?"
+ },
+ {
+  "question": "What is the limiting eigenvalue density of a sample covariance matrix built from independent Gaussian vectors, and how does it compare with the semicircle law?",
+  "key": "4U562ZDS",
+  "source": "pdf",
+  "title": "Cleaning large correlation matrices: tools from random matrix theory"
+ },
+ {
+  "question": "What do UK workers think is the safest way to save for retirement, workplace pensions or property?",
+  "key": "IY66ARTF",
+  "source": "pdf",
+  "title": "Defined ambition: consumer evidence summary"
+ },
+ {
+  "question": "What's the difference between risk parity and mean-variance portfolio allocation, and why do risk-based strategies avoid concentration?",
+  "key": "YJXD9CM9",
+  "source": "pdf",
+  "title": "A Machine Learning Approach in Regime-Switching Risk Parity Portfolios"
+ },
+ {
+  "question": "What did the study find about the historical returns of collateralized commodity futures versus spot commodity prices, adjusted for inflation?",
+  "key": "TNNZQLQ3",
+  "source": "pdf",
+  "title": "Facts and Fantasies about Commodity Futures"
+ },
+ {
+  "question": "Do the Fama-French five factors beat the three-factor model in explaining industry stock returns across decades?",
+  "key": "LG43W99P",
+  "source": "pdf",
+  "title": "<i>When Do</i> and <i>Which</i> Fama–French Factors Explain Industry Returns?"
+ },
+ {
+  "question": "What is meta-labeling in machine learning for trading, and how does a secondary model decide whether to act on a primary model's bets?",
+  "key": "XZ5PD4YW",
+  "source": "pdf",
+  "title": "The 10 Reasons Most Machine Learning Funds Fail"
+ },
+ {
+  "question": "What is a factor-based benchmark, and why would dynamic factor strategies be better than a market-weighted passive index for diversification?",
+  "key": "QQL2NZLI",
+  "source": "pdf",
+  "title": "Review of the Active Management of the Norwegian Government Pension Fund Global"
+ },
+ {
+  "question": "How can I measure which input variables matter most when a model has no built-in importance score, using ROC area for classification or R-squared for regression?",
+  "key": "G2EG8UQC",
+  "source": "pdf",
+  "title": "Building Predictive Models in <i>R</i> Using the <b>caret</b> Package"
+ },
+ {
+  "question": "How can I tell whether a hedge fund's returns come from genuine manager skill or just from exposure to standard market factors?",
+  "key": "ZXTNEXYR",
+  "source": "pdf",
+  "title": "To Hedge or Not to Hedge: <i>Factor Dependence and Skill among Hedge Funds</i>"
+ },
+ {
+  "question": "What did Lopez de Silanes, Phalippou, and Gottschalg find about how the number of simultaneous investments affects private equity returns?",
+  "key": "B3W3Q8WJ",
+  "source": "pdf",
+  "title": "Private Equity Performance: <i>A Literature Review</i>"
+ },
+ {
+  "question": "What data and methods do researchers use to split cryptocurrency price histories into bull and bear market periods?",
+  "key": "K4ASQ98Q",
+  "source": "pdf",
+  "title": "A Cryptocurrency Risk–Return Analysis for Bull and Bear Regimes"
+ },
+ {
+  "question": "What are simple rules for deciding how much to commit to private equity each year based on uncalled capital and distributions?",
+  "key": "B59F6HAB",
+  "source": "pdf",
+  "title": "Asset Allocation and Private Market Investing"
+ },
+ {
+  "question": "What alpha do typical university endowments expect from private equity and hedge funds after adjusting for equity and bond risk?",
+  "key": "7IUJ9RV9",
+  "source": "pdf",
+  "title": "Investment Beliefs of Endowments"
+ },
+ {
+  "question": "What risks besides market risk affect hedge fund returns, and how exposed are different hedge fund strategies to them?",
+  "key": "IFXN7ZGN",
+  "source": "pdf",
+  "title": "Optimal Mixing of Hedge Funds with Traditional Investment Vehicles"
+ },
+ {
+  "question": "How do alternative investments aim to protect against inflation, manage volatility, diversify equity risk, and generate alpha?",
+  "key": "BNCIVA7J",
+  "source": "pdf",
+  "title": "Outcome-Oriented Alternative Investments"
+ },
+ {
+  "question": "Which machine learning classifiers predict commercial real estate loan default best, and how do SVM kernels compare on balanced versus imbalanced data?",
+  "key": "M4EL3Z5G",
+  "source": "pdf",
+  "title": "Default Prediction of Commercial Real Estate Properties Using Machine Learning Techniques"
+ },
+ {
+  "question": "What is Bitcoin's Sharpe ratio and how does it compare to stocks, gold, and bonds since 2018?",
+  "key": "7PGDM8JP",
+  "source": "pdf",
+  "title": "How Much Bitcoin Should We Allocate to the Portfolio"
+ },
+ {
+  "question": "What makes Bitcoin slow and expensive to transfer, and could that hurt its price over time?",
+  "key": "6AB245ER",
+  "source": "pdf",
+  "title": "Are Cryptocurrencies a good investment"
+ },
+ {
+  "question": "What is the active factor share, and how do you tell whether two equity indexes have similar factor exposures?",
+  "key": "NQN8VVED",
+  "source": "pdf",
+  "title": "What’s in Your Benchmark? <i>A Factor Analysis of Major Market Indexes</i>"
+ },
+ {
+  "question": "What roles does a T-shaped innovation team need to combine investment knowledge with technology skills for AI adoption?",
+  "key": "XJ2HAZZ5",
+  "source": "pdf",
+  "title": "T-Shaped Teams: Organizing to Adopt AI and Big Data at Investment Firms"
+ },
+ {
+  "question": "How can I build a portfolio where each asset contributes the same share of total variance, and does it perform as well as the best possible mix?",
+  "key": "7SFPVEHU",
+  "source": "pdf",
+  "title": "Risk Parity and Efficient Asset Allocation"
+ },
+ {
+  "question": "Which asset classes tend to do best when economic growth slows and inflation is very low or falling?",
+  "key": "QBSY347L",
+  "source": "pdf",
+  "title": "Asset Allocation to Alternative Investments"
+ },
+ {
+  "question": "How do researchers pick the best statistical emulator and select a final set of climate model parameter settings that match historical observations?",
+  "key": "VEPEA39N",
+  "source": "pdf",
+  "title": "Climate–carbon cycle uncertainties and the Paris Agreement"
+ },
+ {
+  "question": "What out-of-sample Sharpe ratios and risk figures do risk premium portfolios achieve compared with alternative asset portfolios over 1998 to 2009?",
+  "key": "MIWSJKES",
+  "source": "pdf",
+  "title": "The Tortoise and the Hare: <i>Risk Premium</i> <i>versus Alternative Asset Portfolios</i>"
+ },
+ {
+  "question": "What happened to the correlations between country stock returns and the global MSCI ACWI index during the 2008 financial crisis, and did they stay elevated afterward?",
+  "key": "FBLVIWNM",
+  "source": "pdf",
+  "title": "Financial Globalization and Its Implications for Diversification of Portfolio Risk"
+ },
+ {
+  "question": "How do Bayesian VARs with Minnesota priors compare to a DSGE model in out-of-sample forecasting, using marginal likelihood on a training sample?",
+  "key": "VU8NDRHS",
+  "source": "pdf",
+  "title": "Shocks and frictions in US business cycles: a Bayesian DSGE approach"
+ },
+ {
+  "question": "Why does a 60/40 stock-bond portfolio get most of its volatility from stocks, and how do risk factors compare to asset classes in explaining portfolio risk?",
+  "key": "IY6XNUA6",
+  "source": "pdf",
+  "title": "Risk Budgeting With Asset Class and Risk Class"
+ },
+ {
+  "question": "How does a private equity fund's realized distributions to date predict its future remaining returns, and do larger funds outperform smaller ones?",
+  "key": "5TMYLWEC",
+  "source": "pdf",
+  "title": "The Evolution of Private Equity Fund Value"
+ }
+]

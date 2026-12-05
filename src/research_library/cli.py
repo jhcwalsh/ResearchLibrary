@@ -10,6 +10,7 @@ Subcommands:
     nightly   Refresh the library if Zotero changed, then run discover (the Mini's daily job)
     pdfs      Record which papers have a PDF in Zotero (for the app's "has a PDF" filter)
     fulltext  Read and embed the text of PDFs not yet in the full-text search store
+    evalsearch  Score the search ranking on a saved set of questions (--make writes the set)
     download  Attempt to fetch PDFs for items missing attachments
     all       Run refresh, embed, links, contents in order
 
@@ -195,6 +196,33 @@ def cmd_fulltext(args, log: logging.Logger) -> int:
     return 1 if out["failed"] else 0
 
 
+def cmd_evalsearch(args, log: logging.Logger) -> int:
+    """Where does the paper each question came from land, with and without the PDF text?"""
+    from . import search_eval as se
+    from .analysis import load_cached_index
+    from .embeddings import load_embeddings
+    from .fulltext import load_fulltext
+    index, emb, store = load_cached_index(), load_embeddings(), load_fulltext()
+    if not (index and emb and store):
+        log.error("Search check: needs the index, the embeddings and the PDF text store.")
+        return 1
+    questions = se.load_questions()
+    if args.make or questions is None:
+        log.info(f"Search check: writing {args.make or 60} questions with Haiku...")
+        questions = se.make_questions(index, store, se.ask_haiku, n=args.make or 60)
+        se.save_questions(questions)
+    rows = se.evaluate(questions, index, emb, store)
+    for source in ("abstract", "pdf", None):
+        part = [r for r in rows if source is None or r["source"] == source]
+        label = {"abstract": "from abstracts", "pdf": "from PDF passages", None: "all"}[source]
+        for mode in ("rank_abstract", "rank_pdf"):
+            s = se.summarise([r[mode] for r in part])
+            how = "abstracts only" if mode == "rank_abstract" else "with PDF text "
+            log.info(f"Search check: questions {label:<18} searched {how}: top1 {s['top1']}/{s['questions']}, "
+                     f"top5 {s['top5']}, top10 {s['top10']}, MRR {s['mrr']}")
+    return 0
+
+
 def _inbox_moved(log: logging.Logger) -> bool:
     """True, with one error line, on a machine whose inbox has moved to the Mini."""
     from .discovery import store
@@ -355,6 +383,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_fulltext = sub.add_parser("fulltext", help="Read and embed PDFs not yet in the full-text store")
     p_fulltext.add_argument("--limit", type=int, default=None, help="Read at most N papers this run")
     p_fulltext.set_defaults(func=cmd_fulltext)
+
+    p_eval = sub.add_parser("evalsearch", help="Score the search ranking on a saved set of questions")
+    p_eval.add_argument("--make", type=int, default=None, metavar="N",
+                        help="Write a fresh set of N questions with Haiku first (default set: 60)")
+    p_eval.set_defaults(func=cmd_evalsearch)
 
     p_nightly = sub.add_parser("nightly", help="Refresh if Zotero changed, then discover (the Mini's daily job)")
     p_nightly.add_argument("--dry-run", action="store_true", help="Only check the library and dry-run discover")
