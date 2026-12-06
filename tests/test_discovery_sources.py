@@ -74,9 +74,53 @@ def test_fetch_arxiv_builds_firehose_and_topic_queries(monkeypatch):
     assert "cat:q-fin.*" in calls[0] and "submittedDate" in calls[0]
     # arXiv lists a paper a day or more after it is submitted (longer over a weekend), so the
     # search starts 4 days before the window; papers already shown are dropped later.
-    assert all("[202610100630+TO+202610160630]" in c for c in calls)
+    lo, hi = (sources._arxiv_stamp(d) for d in (datetime(2026, 10, 10, 6, 30), datetime(2026, 10, 16, 6, 30)))
+    assert all(f"[{lo}+TO+{hi}]" in c for c in calls)
     assert "all:%22private+equity%22" in calls[1] or 'all:"private equity"' in calls[1]
     assert len(out) == 4  # both fixture entries, twice; merge happens later
+
+
+def test_arxiv_times_are_sent_in_gmt():
+    from datetime import timedelta, timezone
+    pacific = timezone(timedelta(hours=-8))
+    assert sources._arxiv_stamp(datetime(2026, 10, 14, 6, 30, tzinfo=pacific)) == "202610141430"
+    # a time with no zone is this machine's local time
+    local = datetime(2026, 10, 14, 6, 30)
+    assert sources._arxiv_stamp(local) == local.astimezone(timezone.utc).strftime("%Y%m%d%H%M")
+
+
+def test_fetch_arxiv_keeps_the_main_search_when_a_topic_search_is_refused(monkeypatch):
+    body = (FIX / "arxiv_sample.xml").read_text(encoding="utf-8").encode("utf-8")
+    asked = []
+
+    def refuse_topics(url, headers=None, timeout=30):
+        asked.append(url)
+        if "all:" in url:
+            raise RuntimeError("429 Too Many Requests")
+        return body
+
+    monkeypatch.setattr(sources, "_http_get", refuse_topics)
+    said = []
+    out = sources.fetch_arxiv(datetime(2026, 10, 14), datetime(2026, 10, 16), {"PE": ["buyouts"], "RE": ["farmland"]},
+                              pause=0, sleep=lambda s: None, progress=said.append)
+    assert len(out) == 2                                  # the q-fin papers survive
+    assert sum("all:" in u for u in asked) == sources.ARXIV_ATTEMPTS  # the first topic is retried, the second not tried
+    assert len(said) == 1 and "429" in said[0] and "1 of 2" not in said[0] and "0 of 2" in said[0]
+
+
+def test_fetch_arxiv_waits_long_enough_for_a_rate_limit_to_clear(monkeypatch):
+    def refuse(url, headers=None, timeout=30):
+        raise RuntimeError("429 Too Many Requests")
+
+    monkeypatch.setattr(sources, "_http_get", refuse)
+    waits = []
+    try:
+        sources.fetch_arxiv(datetime(2026, 10, 14), datetime(2026, 10, 16), {}, pause=3, sleep=waits.append)
+    except RuntimeError:
+        pass
+    else:
+        raise AssertionError("a refused main search must raise")
+    assert waits == [30, 90]
 
 
 def test_fetch_ssrn_pages_until_window_edge(monkeypatch):

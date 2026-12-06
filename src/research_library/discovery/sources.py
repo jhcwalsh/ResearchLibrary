@@ -11,7 +11,7 @@ import os
 import re
 import time
 import xml.etree.ElementTree as ET
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from urllib.parse import urlencode
 
 from ..analysis import _title_key
@@ -179,6 +179,9 @@ ARXIV_ATTEMPTS = 3
 # arXiv's search lists a paper only once it is announced: a day or more after submission,
 # longer over a weekend. Checked 5 Dec 2026: the newest q-fin paper listed was 2 days old.
 ARXIV_LAG_DAYS = 4
+# Seconds to wait before each retry of the nightly fetch. arXiv refuses bursts (429, 403) and
+# the short waits we had did not outlast it; the inbox lookup keeps short waits.
+ARXIV_RETRY_WAITS = (30, 90)
 ARXIV_FIREHOSE = "cat:q-fin.*"
 ARXIV_KEYWORD_CATS = "(cat:q-fin.* OR cat:econ.* OR cat:stat.ML OR cat:cs.LG)"
 SSRN_URL = "https://api.ssrn.com/content/v1/bindings/{binding}/papers?index={index}&count={count}&sort=0"
@@ -205,7 +208,8 @@ def _http_get(url: str, headers: dict | None = None, timeout: int = 30) -> bytes
 
 
 def _arxiv_stamp(dt: datetime) -> str:
-    return dt.strftime("%Y%m%d%H%M")
+    """arXiv reads submittedDate in GMT; a time with no zone is taken as this machine's local time."""
+    return dt.astimezone(timezone.utc).strftime("%Y%m%d%H%M")
 
 
 def arxiv_query_url(search_query: str, start: int, max_results: int) -> str:
@@ -214,41 +218,52 @@ def arxiv_query_url(search_query: str, start: int, max_results: int) -> str:
     return ARXIV_API + "?" + urlencode(params, safe=':*[]()')
 
 
-def _arxiv_get(url: str, pause: float, sleep) -> list[dict]:
-    """arXiv stalls or rate-limits now and then; wait and try again before giving up."""
+def _arxiv_get(url: str, pause: float, sleep, waits: tuple | None = None) -> list[dict]:
+    """arXiv stalls or rate-limits now and then; wait and try again before giving up.
+
+    `waits` gives the seconds before each retry; without it the waits are short (2x and 4x `pause`).
+    """
     for attempt in range(ARXIV_ATTEMPTS):
         try:
             return parse_arxiv_atom(_http_get(url, timeout=ARXIV_TIMEOUT).decode("utf-8"))
         except Exception:
             if attempt == ARXIV_ATTEMPTS - 1:
                 raise
-            sleep(max(pause, 1.0) * 2 * (attempt + 1))
+            sleep(waits[attempt] if waits else max(pause, 1.0) * 2 * (attempt + 1))
     return []
 
 
 def fetch_arxiv(window_from: datetime, window_to: datetime, topic_queries: dict[str, list[str]],
-                pause: float = 3.0, sleep=time.sleep) -> list[dict]:
+                pause: float = 3.0, sleep=time.sleep, progress=None) -> list[dict]:
     """Everything in q-fin for the window, plus one keyword search per topic in the wider categories.
 
     The search reaches ARXIV_LAG_DAYS before the window, because papers are listed late.
+    If the q-fin search is refused this raises. If a topic search is refused, the topic
+    searches stop there and what was found is returned; `progress` is told.
     """
     date_clause = f"submittedDate:[{_arxiv_stamp(window_from - timedelta(days=ARXIV_LAG_DAYS))} TO {_arxiv_stamp(window_to)}]"
     out: list[dict] = []
     start, page_size = 0, 200
     while True:
-        page = _arxiv_get(arxiv_query_url(f"{ARXIV_FIREHOSE} AND {date_clause}", start, page_size), pause, sleep)
+        page = _arxiv_get(arxiv_query_url(f"{ARXIV_FIREHOSE} AND {date_clause}", start, page_size), pause, sleep,
+                          ARXIV_RETRY_WAITS)
         out.extend(page)
         if len(page) < page_size:
             break
         start += page_size
         sleep(pause)
-    for topic, queries in topic_queries.items():
+    for done, (topic, queries) in enumerate(topic_queries.items()):
         phrases = " OR ".join(f'all:"{q}"' for q in queries if q.strip())
         if not phrases:
             continue
         sleep(pause)
         query = f"{ARXIV_KEYWORD_CATS} AND ({phrases}) AND {date_clause}"
-        out.extend(_arxiv_get(arxiv_query_url(query, 0, 100), pause, sleep))
+        try:
+            out.extend(_arxiv_get(arxiv_query_url(query, 0, 100), pause, sleep, ARXIV_RETRY_WAITS))
+        except Exception as exc:  # once refused, the rest would be too; tomorrow's look-back covers them
+            if progress:
+                progress(f"  arxiv: topic searches stopped after {done} of {len(topic_queries)}: {exc}")
+            break
     return out
 
 

@@ -1,5 +1,32 @@
 ﻿# Session notes
 
+## 2026-12-06: Morning pull on the PC; arXiv fetch made sturdier
+
+**Done**
+- Pushed and deployed the 4-day arXiv look-back (1bb6362). The 6 Dec nightly had already run
+  on the old code (0 arXiv papers); the 7 Dec run is the first real test.
+- New Windows scheduled task "ResearchLibrary Pull": daily 6:45am, runs `research-admin
+  pull`, output to `.cache/pull.log`, catches up if the PC was off. Run once: all six files
+  copied, 776 papers. README notes it. The task lives on this PC, not in git.
+- arXiv fetch (`discovery/sources.py`, `discovery/run.py`): retries of the nightly fetch
+  now wait 30s then 90s (were 6s and 12s); a refused topic search stops the topic searches
+  and keeps what was found, with a line in the log, where before it threw away the q-fin
+  papers too; window times are sent in GMT. 3 tests added, 335 pass.
+
+**Why**
+- 1 Dec lost every arXiv paper because one of 20 topic searches got a 429 after the main
+  search had worked. Short waits did not outlast arXiv's rate limit.
+- The inbox's "Consider a link" lookup keeps its short waits so the page does not hang.
+
+**Broken / unsure**
+- arXiv changes are not deployed. A night where arXiv refuses the main search still gets 0;
+  the look-back picks those papers up the next night.
+- The pull task runs only while James is logged in (it uses his ssh key).
+
+**Next**
+- Push and deploy the arXiv changes; read the 7 Dec nightly log (check scheduled, 9:07am).
+- Restart Claude Desktop after a pull to load the new files.
+
 ## 2026-12-05: arXiv was returning almost nothing; search now looks back 4 days
 
 **Done**

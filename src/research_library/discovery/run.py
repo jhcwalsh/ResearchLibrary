@@ -83,7 +83,8 @@ def discover(days: int | None = None, force_queries: bool = False, dry_run: bool
     fetched: dict[str, int] = {}
     mailto = os.environ.get("UNPAYWALL_EMAIL", "")
     calls = {
-        "arxiv": lambda: fetchers["arxiv"](window_from=window_from, window_to=window_to, topic_queries=topic_queries, sleep=sleep),
+        "arxiv": lambda: fetchers["arxiv"](window_from=window_from, window_to=window_to, topic_queries=topic_queries, sleep=sleep,
+                                              progress=step),
         "ssrn": lambda: fetchers["ssrn"](bindings=follow.get("ssrn_bindings") or [], since=window_from.date(), sleep=sleep),
         "openalex": lambda: fetchers["openalex"](topic_queries=topic_queries, since=window_from.date(), mailto=mailto),
         "journals": lambda: fetchers["journals"](doi_prefixes=follow.get("journal_doi_prefixes") or [],
