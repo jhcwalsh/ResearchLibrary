@@ -176,6 +176,9 @@ USER_AGENT = "Mozilla/5.0 (compatible; research-library/0.1; +https://github.com
 ARXIV_API = "https://export.arxiv.org/api/query"
 ARXIV_TIMEOUT = 60
 ARXIV_ATTEMPTS = 3
+# arXiv's search lists a paper only once it is announced: a day or more after submission,
+# longer over a weekend. Checked 5 Dec 2026: the newest q-fin paper listed was 2 days old.
+ARXIV_LAG_DAYS = 4
 ARXIV_FIREHOSE = "cat:q-fin.*"
 ARXIV_KEYWORD_CATS = "(cat:q-fin.* OR cat:econ.* OR cat:stat.ML OR cat:cs.LG)"
 SSRN_URL = "https://api.ssrn.com/content/v1/bindings/{binding}/papers?index={index}&count={count}&sort=0"
@@ -225,8 +228,11 @@ def _arxiv_get(url: str, pause: float, sleep) -> list[dict]:
 
 def fetch_arxiv(window_from: datetime, window_to: datetime, topic_queries: dict[str, list[str]],
                 pause: float = 3.0, sleep=time.sleep) -> list[dict]:
-    """Everything in q-fin for the window, plus one keyword search per topic in the wider categories."""
-    date_clause = f"submittedDate:[{_arxiv_stamp(window_from)} TO {_arxiv_stamp(window_to)}]"
+    """Everything in q-fin for the window, plus one keyword search per topic in the wider categories.
+
+    The search reaches ARXIV_LAG_DAYS before the window, because papers are listed late.
+    """
+    date_clause = f"submittedDate:[{_arxiv_stamp(window_from - timedelta(days=ARXIV_LAG_DAYS))} TO {_arxiv_stamp(window_to)}]"
     out: list[dict] = []
     start, page_size = 0, 200
     while True:

@@ -71,7 +71,10 @@ def test_fetch_arxiv_builds_firehose_and_topic_queries(monkeypatch):
     out = sources.fetch_arxiv(datetime(2026, 10, 14, 6, 30), datetime(2026, 10, 16, 6, 30),
                               {"PE": ["private equity", "buyout returns"]}, pause=0, sleep=lambda s: None)
     assert len(calls) == 2
-    assert "cat:q-fin.*" in calls[0] and "submittedDate" in calls[0] and "202610140630" in calls[0]
+    assert "cat:q-fin.*" in calls[0] and "submittedDate" in calls[0]
+    # arXiv lists a paper a day or more after it is submitted (longer over a weekend), so the
+    # search starts 4 days before the window; papers already shown are dropped later.
+    assert all("[202610100630+TO+202610160630]" in c for c in calls)
     assert "all:%22private+equity%22" in calls[1] or 'all:"private equity"' in calls[1]
     assert len(out) == 4  # both fixture entries, twice; merge happens later
 

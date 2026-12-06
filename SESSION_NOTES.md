@@ -1,5 +1,33 @@
 ﻿# Session notes
 
+## 2026-12-05: arXiv was returning almost nothing; search now looks back 4 days
+
+**Done**
+- Nightly log checked (read-only): the 5 Dec run finished clean with the new PDFs and
+  full-text steps (602 PDFs; store 540 papers, 9,991 passages; 13 PDFs with no text).
+- arXiv fetch fixed (`discovery/sources.py`, `ARXIV_LAG_DAYS = 4`): the search now starts 4
+  days before the run's window. Test in `tests/test_discovery_sources.py` updated. 332 pass.
+
+**Why**
+- The Mini's log showed arXiv at 0 papers on five of six nights. Two were rate-limit errors,
+  but the rest were clean zeros. arXiv's search lists a paper only once it is announced, a
+  day or more after submission (on 5 Dec the newest q-fin paper listed was 2 days old), so
+  a "since the last run" window on the submission date missed nearly everything. About 8
+  q-fin papers a day were being lost.
+- Same remedy as the journals' 3-day look-back: fetch wider, let the ledger drop repeats.
+  Run against arXiv for last night's window: 49 papers, was 0.
+
+**Broken / unsure**
+- Not deployed; the Mini still runs the old fetch.
+- Papers fetched but not shown re-compete for up to 4 nights (as journals do).
+- The window's times are the Mini's local time but arXiv reads them as GMT. Harmless now the
+  look-back covers it; not changed.
+- The 429/403 rate-limit errors from arXiv will still happen now and then.
+
+**Next**
+- Push and deploy (commits 90148fb, 930461e and this one are local only).
+- Check the next nightly log for a non-zero arXiv count.
+
 ## 2026-12-04: Desktop search, record fixes, email overview, ranking check
 
 **Done**
