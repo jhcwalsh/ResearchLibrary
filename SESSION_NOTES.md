@@ -19,6 +19,10 @@
 - Listed the 13 PDFs with no text (read-only): 11 are 2026 papers kept from the inbox whose
   PDF Zotero has never indexed (indexing happens in the Zotero desktop app, not for files
   added over the API); 2 have unusable text (99XQWW26 a scan, Q5YQFX78 a 2-page table).
+- 7 Dec: nightly log read, arXiv returned 22 papers (fix confirmed). Inbox duplicate fix
+  pushed and deployed (4643644). Topic briefings redesigned for the Mini, stage one only
+  (`docs/superpowers/specs/2026-12-07-topic-briefings-design.md`); waiting on James's approval.
+  Nothing built. The 8 Nov design file is still untracked and untouched.
 
 **Why**
 - 1 Dec lost every arXiv paper because one of 20 topic searches got a 429 after the main
