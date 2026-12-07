@@ -12,6 +12,13 @@
   now wait 30s then 90s (were 6s and 12s); a refused topic search stops the topic searches
   and keeps what was found, with a line in the log, where before it threw away the q-fin
   papers too; window times are sent in GMT. 3 tests added, 335 pass.
+- Inbox duplicate fixed (`sources.drop_owned`): a new paper is also dropped when its title
+  matches anything already in the ledger. SSRN re-posted one paper under a new id a day later
+  (7741998, then 7744858) and both got in. 1 test added, 336 pass. Not deployed; the two
+  copies already in the live inbox are untouched.
+- Listed the 13 PDFs with no text (read-only): 11 are 2026 papers kept from the inbox whose
+  PDF Zotero has never indexed (indexing happens in the Zotero desktop app, not for files
+  added over the API); 2 have unusable text (99XQWW26 a scan, Q5YQFX78 a 2-page table).
 
 **Why**
 - 1 Dec lost every arXiv paper because one of 20 topic searches got a 429 after the main

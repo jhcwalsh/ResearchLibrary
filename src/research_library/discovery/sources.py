@@ -376,7 +376,11 @@ def merge_candidates(cands: list[dict]) -> list[dict]:
 
 
 def drop_owned(cands: list[dict], index: dict, ledger: dict) -> list[dict]:
-    """Remove papers the library already has (by DOI or title) or James has already seen."""
+    """Remove papers the library already has (by DOI or title) or James has already seen.
+
+    "Seen" is by id or by title: SSRN re-posts papers under a new id, so the id alone lets
+    the same paper into the inbox twice.
+    """
     dois, titles = set(), set()
     for cat in (index.get("categories") or {}).values():
         for p in cat.get("papers") or []:
@@ -386,10 +390,12 @@ def drop_owned(cands: list[dict], index: dict, ledger: dict) -> list[dict]:
             tk = _title_key(p.get("title") or "")
             if tk:
                 titles.add(tk)
+    seen = {_title_key(e.get("title") or "") for e in ledger.values()} - {""}
     out = []
     for c in cands:
         doi = _normalize_doi(c.get("doi") or "").lower()
-        if (doi and doi in dois) or _title_key(c.get("title") or "") in titles or c.get("id") in ledger:
+        tk = _title_key(c.get("title") or "")
+        if (doi and doi in dois) or tk in titles or tk in seen or c.get("id") in ledger:
             continue
         out.append(c)
     return out

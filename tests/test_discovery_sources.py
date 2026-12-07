@@ -154,6 +154,16 @@ def test_merge_and_drop_owned():
     assert sources.drop_owned(out, {"categories": {}}, ledger={out[0]["id"]: {"status": "dismissed"}}) == []
 
 
+def test_drop_owned_drops_a_paper_already_seen_under_another_id():
+    # SSRN re-posts a paper under a new id (seen 3 and 4 Dec 2026): the ids differ, the title does not.
+    again = {"id": "newid", "source": "ssrn", "title": "Topological Reduction: and Quadratic Replication",
+             "doi": "10.2139/ssrn.7744858", "ssrn_id": "7744858"}
+    other = {"id": "other", "source": "ssrn", "title": "A Different Paper", "doi": "10.2139/ssrn.1", "ssrn_id": "1"}
+    ledger = {"oldid": {"status": "pending", "title": "Topological reduction and quadratic replication"},
+              "blank": {"status": "dismissed", "title": ""}}
+    assert sources.drop_owned([again, other], {"categories": {}}, ledger) == [other]
+
+
 def test_fetch_arxiv_retries_once_after_a_failed_request(monkeypatch):
     attempts = []
     body = (FIX / "arxiv_sample.xml").read_text(encoding="utf-8").encode("utf-8")
