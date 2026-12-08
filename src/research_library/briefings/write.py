@@ -35,6 +35,8 @@ class Asker:
         self.usage["output_tokens"] += used.output_tokens
         self.usage["cost_usd"] += (used.input_tokens * price_in + used.output_tokens * price_out) / 1_000_000
         self.usage["calls"] += 1
+        if message.stop_reason == "max_tokens":
+            raise RuntimeError(f"the model's reply was cut off at {max_tokens} tokens")
         return response_text(message)
 
 

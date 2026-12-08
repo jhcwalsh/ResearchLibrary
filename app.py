@@ -130,21 +130,13 @@ def paper_line(p: dict) -> str:
 
 
 def render_claims(title: str, claims: list[dict], papers: dict):
-    """A list of checked claims, each with links to the papers it cites, and the passages they rest on."""
+    """A list of checked claims with links to the papers they cite, and the passages they rest on."""
     if not claims:
         return
     st.markdown(f"**{title}**")
-    lines = []
-    for c in claims:
-        cites = " ".join(f"[{md_safe(papers.get(k, {}).get('cite', k))}]({papers.get(k, {}).get('link', '')})"
-                         for k in c.get("keys") or [])
-        lines.append(f"- {md_safe(c['text'])} {cites}")
-    st.markdown("\n".join(lines))
+    st.markdown(briefing_build.claims_markdown(claims, papers))
     with st.expander("The passages these rest on"):
-        for c in claims:
-            st.markdown(f"**{md_safe(c['text']).strip()}**")
-            for s in c.get("support") or []:
-                st.markdown(f"> {md_safe(s['passage'])}\n>\n> {md_safe(papers.get(s['key'], {}).get('cite', s['key']))}")
+        st.markdown(briefing_build.claims_markdown(claims, papers, passages=True))
 
 
 def show_inbox_messages():
@@ -506,9 +498,10 @@ elif mode == "Briefings":
             if (index.get(slug) or {}).get("built_at"):
                 st.session_state["briefing_pick"] = slug
                 st.info("That briefing already exists; it is shown below. Use Rebuild to write it again.")
-            else:
-                briefing_build.start_build(topic.strip())
+            elif briefing_build.start_build(topic.strip()):
                 st.session_state["briefing_note"] = f"Started building \"{topic.strip()}\". Press Refresh in a minute or two."
+            else:
+                st.info("A build of that topic is already running.")
     else:
         st.info("Briefings are built on the Mini's copy of this app. This machine shows the briefings copied by the last pull.")
 
@@ -523,12 +516,12 @@ elif mode == "Briefings":
     for e in index.values():
         if briefing_store.effective_status(e, now) == "failed":
             reason = e.get("error") or "the build stopped without finishing"
-            with st.expander(f"The last build of \"{e.get('topic', e['slug'])}\" failed: {reason}"):
+            with st.expander(md_safe(f"The last build of \"{e.get('topic', e['slug'])}\" failed: {reason}")):
                 for r in e.get("removed") or []:
                     st.markdown(f"- {md_safe(r['text'])} *({md_safe(r['reason'])})*")
                 if can_build and st.button("Try again", key=f"retry_{e['slug']}"):
-                    briefing_build.start_build(e.get("topic", e["slug"]), refresh=True)
-                    st.session_state["briefing_note"] = "Started again. Press Refresh in a minute or two."
+                    if briefing_build.start_build(e.get("topic", e["slug"]), refresh=True):
+                        st.session_state["briefing_note"] = "Started again. Press Refresh in a minute or two."
                     st.rerun()
 
     built = sorted((e for e in index.values() if e.get("built_at")), key=lambda e: e["built_at"], reverse=True)
@@ -548,7 +541,7 @@ elif mode == "Briefings":
             st.error("This briefing is listed but its file is missing.")
         else:
             quick, papers = b["quick"], b["detail"].get("papers", {})
-            st.subheader(b["topic"])
+            st.subheader(md_safe(b["topic"]))
             words = (b.get("provenance") or {}).get("quick_words", 0)
             st.caption(f"{quick['banner']} Written {b['built_at'][:10]}."
                        + (f" Long: {words} words." if words > briefing_build.LONG_WORDS else ""))
@@ -556,8 +549,8 @@ elif mode == "Briefings":
             if note:
                 st.warning(note)
             if can_build and st.button(f"Rebuild (about ${ESTIMATE_USD:.2f})", key=f"rebuild_{slug}"):
-                briefing_build.start_build(b["topic"], refresh=True)
-                st.session_state["briefing_note"] = "Rebuild started. Press Refresh in a minute or two."
+                if briefing_build.start_build(b["topic"], refresh=True):
+                    st.session_state["briefing_note"] = "Rebuild started. Press Refresh in a minute or two."
                 st.rerun()
             st.markdown(md_safe(quick.get("headline", "")))
             render_claims("What we know", quick["what_we_know"], papers)
@@ -571,13 +564,8 @@ elif mode == "Briefings":
             if b["detail"].get("sections"):
                 st.markdown("#### Detail")
                 for i, section in enumerate(b["detail"]["sections"]):
-                    with st.expander(section["title"]):
-                        for c in section["claims"]:
-                            cites = " ".join(f"[{md_safe(papers.get(k, {}).get('cite', k))}]({papers.get(k, {}).get('link', '')})"
-                                             for k in c.get("keys") or [])
-                            st.markdown(f"- {md_safe(c['text'])} {cites}")
-                            for sup in c.get("support") or []:
-                                st.markdown(f"    > {md_safe(sup['passage'])}")
+                    with st.expander(md_safe(section["title"])):
+                        st.markdown(briefing_build.claims_markdown(section["claims"], papers, passages=True))
             if b.get("removed"):
                 with st.expander(f"Removed after checking ({len(b['removed'])})"):
                     st.caption("Drafted claims that the cited paper did not support. They are not part of the briefing.")

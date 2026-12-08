@@ -64,9 +64,12 @@ def handle(name: str, arguments: dict) -> str | None:
     if name not in TOOL_NAMES:
         return None
     arguments = arguments or {}
-    if name == "list_briefings":
-        return _list()
-    topic = str(arguments.get("topic") or "").strip()
-    if not topic:
-        return "Give a topic, for example: momentum crashes."
-    return _get(topic, str(arguments.get("depth") or "quick"))
+    try:
+        if name == "list_briefings":
+            return _list()
+        topic = str(arguments.get("topic") or "").strip()
+        if not topic:
+            return "Give a topic, for example: momentum crashes."
+        return _get(topic, str(arguments.get("depth") or "quick"))
+    except Exception as exc:  # a damaged file must not take the tool down
+        return f"The briefings could not be read ({type(exc).__name__}: {exc}). Run `research-admin pull` to copy them again."

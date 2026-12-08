@@ -73,3 +73,11 @@ def test_the_tools_are_declared_for_claude_desktop():
     from research_library import tools
     names = {t.name for t in tools.TOOLS}
     assert handlers.TOOL_NAMES <= names
+
+
+def test_a_corrupt_briefing_file_is_reported_not_raised(monkeypatch, tmp_path):
+    _setup(monkeypatch, tmp_path)
+    store.save_briefing(BRIEFING)
+    (tmp_path / "momentum-crashes.json").write_text("{not json", encoding="utf-8")
+    text = handlers.handle("get_briefing", {"topic": "momentum crashes"})
+    assert "could not be read" in text

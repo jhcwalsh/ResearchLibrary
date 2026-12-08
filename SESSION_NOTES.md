@@ -1,6 +1,6 @@
 ﻿# Session notes
 
-## 2026-12-07: Topic briefings, stage one (in progress)
+## 2026-12-07: Topic briefings, stage one built
 
 **Done**
 - Nightly log read: arXiv returned 22 papers, so the 4-day look-back works. Inbox duplicate
@@ -23,6 +23,15 @@
   in a background thread (`build.start_build`). Seen in Chrome against a briefing made from
   the real library by a fake model (no Claude call); page text read, screenshots timed out.
   README lists the two commands. 402 pass.
+- Task 9, review (sonnet, fresh context). It found no way for an unchecked claim to be
+  stored. Fixed, each with a test that failed first: index updates now take a lock file
+  (threads and the CLI could overwrite each other's change); the pull moves the old
+  briefings folder aside and puts it back if the swap fails, and no error escapes it;
+  `start_build` claims the slug before the thread starts, so a double press cannot start
+  two paid builds; a failed rewrite costs only the partial claims; a checker that is down
+  is reported as that; a cut-off model reply says so; a damaged briefing file is reported
+  by the Desktop tool and replaced by a build; detail passages render as quotes under their
+  claim (`build.claims_markdown`). 414 pass.
 
 **Why**
 - Built on the Mini, library-only first (James's calls). A Haiku screen decides which papers
@@ -37,9 +46,14 @@
 - No real briefing has been built yet; prompts are untested against the models. The first
   real build needs James's go (about $0.30).
 - Haiku checks run one after another; a build may take several minutes.
+- Review notes left as they are: the passage shown is real text from the cited paper and the
+  checker judged that paper to support the claim, but nothing checks that the passage is the
+  supporting part. A one-word topic matches any briefing whose topic contains the word.
+- After the review fixes the page loaded without error in Chrome, but I could not confirm by
+  eye that the detail passages show as quotes (screenshots time out).
 
 **Next**
-- Task 9: review; then James's go for the first real build and a deploy.
+- James's go for a push and deploy, then the first real build on the Mini (about $0.30).
 
 ## 2026-12-06: Morning pull on the PC; arXiv fetch made sturdier
 

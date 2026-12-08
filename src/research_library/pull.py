@@ -64,8 +64,17 @@ def pull_briefings(source: str, dest: Path, run=subprocess.run) -> tuple[int | N
     The index comes first, then each briefing it lists as built, into briefings.pull/. The
     local folder is replaced only when every listed file arrived.
     """
+    kept = "the briefings here were left as they were"
+    try:
+        return _pull_briefings(source, dest, run, kept)
+    except Exception as exc:  # scp timing out, a locked file: never lose the library pull to this
+        shutil.rmtree(dest / "briefings.pull", ignore_errors=True)
+        return None, f"could not copy the briefings ({type(exc).__name__}: {exc}); {kept}"
+
+
+def _pull_briefings(source: str, dest: Path, run, kept: str) -> tuple[int | None, str | None]:
     remote = f"{source.rstrip('/')}/briefings"
-    tmp, final = dest / "briefings.pull", dest / "briefings"
+    tmp, final, old = dest / "briefings.pull", dest / "briefings", dest / "briefings.old"
     shutil.rmtree(tmp, ignore_errors=True)
     tmp.mkdir(parents=True)
 
@@ -84,12 +93,22 @@ def pull_briefings(source: str, dest: Path, run=subprocess.run) -> tuple[int | N
         index = json.loads((tmp / "index.json").read_text(encoding="utf-8"))
         built = {slug: {**entry, "status": "fresh"} for slug, entry in index.items() if entry.get("built_at")}
     except Exception:
-        return stop(None, "the Mini's briefings index could not be read; the briefings here were left as they were")
+        return stop(None, f"the Mini's briefings index could not be read; {kept}")
     lost = [slug for slug in built if not fetch(f"{slug}.json")]
     if lost:
-        return stop(None, f"could not copy the briefing {', '.join(lost)}; the briefings here were left as they were")
+        return stop(None, f"could not copy the briefing {', '.join(lost)}; {kept}")
     # This machine only reads briefings, so a build in progress on the Mini is not carried over.
     (tmp / "index.json").write_text(json.dumps(built, indent=1, ensure_ascii=False), encoding="utf-8")
-    shutil.rmtree(final, ignore_errors=True)
-    os.replace(tmp, final)
+    # Move the old folder aside, move the new one in, then delete the old one. If the new one
+    # cannot be moved in (a file held open on Windows), the old folder goes back.
+    shutil.rmtree(old, ignore_errors=True)
+    if final.exists():
+        os.replace(final, old)
+    try:
+        os.replace(tmp, final)
+    except Exception:
+        if old.exists():
+            os.replace(old, final)
+        raise
+    shutil.rmtree(old, ignore_errors=True)
     return len(built), None

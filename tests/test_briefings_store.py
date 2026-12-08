@@ -90,3 +90,30 @@ def test_find_survives_a_failed_embedding(tmp_path):
 def test_find_ignores_briefings_that_never_finished(tmp_path):
     store.mark_building("x", "Momentum crashes", NOW, root=tmp_path)
     assert store.find("momentum crashes", root=tmp_path)[0] is None
+
+
+def test_index_updates_from_many_threads_are_all_kept(tmp_path):
+    import threading
+
+    def work(i):
+        for n in range(15):
+            store.mark_building(f"slug-{i}", f"Topic {i}", NOW, root=tmp_path)
+            store.mark_step(f"slug-{i}", f"step {n}", root=tmp_path)
+
+    threads = [threading.Thread(target=work, args=(i,)) for i in range(6)]
+    [t.start() for t in threads]
+    [t.join() for t in threads]
+    index = store.load_index(root=tmp_path)
+    assert sorted(index) == [f"slug-{i}" for i in range(6)]
+    assert all(e["step"] == "step 14" for e in index.values())
+    assert not (tmp_path / "index.lock").exists()
+
+
+def test_a_lock_left_by_a_dead_process_is_taken_over(tmp_path):
+    tmp_path.mkdir(exist_ok=True)
+    lock = tmp_path / "index.lock"
+    lock.write_text("dead")
+    import os
+    old = datetime.now().timestamp() - 120
+    os.utime(lock, (old, old))
+    assert store.mark_building("x", "X", NOW, root=tmp_path) is True

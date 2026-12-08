@@ -35,25 +35,29 @@ def _place(kept: dict, where: str, claim: dict) -> None:
 
 def build_briefing(topic: str, refresh: bool = False, progress=None, ask=None, embed_query=None,
                    index: dict | None = None, emb: dict | None = None, fulltext: dict | None = None,
-                   root: Path | None = None, now: datetime | None = None) -> dict:
+                   root: Path | None = None, now: datetime | None = None, claimed: bool = False) -> dict:
     """Build and store the briefing for `topic`. Returns the stored briefing, or one of
     {"status": "exists", "briefing"}, {"status": "busy"}, {"status": "nothing", "relevant": n},
     {"status": "failed", "error"}. Never raises once the build has started.
+
+    `claimed` means the caller has already called store.mark_building for this slug (start_build).
     """
     step = progress or (lambda msg: None)
     now = now or datetime.now()
     slug = store.slugify(topic)
-    existing = store.load_briefing(slug, root)
-    if existing and not refresh:
-        return {"status": "exists", "slug": slug, "briefing": existing}
-    if not store.mark_building(slug, topic, now, root):
-        return {"status": "busy", "slug": slug}
+    existing = _load_existing(slug, root)
+    if not claimed:
+        if existing and not refresh:
+            return {"status": "exists", "slug": slug, "briefing": existing}
+        if not store.mark_building(slug, topic, now, root):
+            return {"status": "busy", "slug": slug}
 
     def say(msg: str) -> None:
         store.mark_step(slug, msg, root)
         step(msg)
 
     removed: list[dict] = []
+    checks = {"asked": 0, "failed": 0, "last": ""}
     try:
         if index is None:
             from ..analysis import load_cached_index
@@ -86,14 +90,31 @@ def build_briefing(topic: str, refresh: bool = False, progress=None, ask=None, e
         drafted = write.draft(topic, sources, papers, ask)
         total = sum(len(claims) for _, claims in verify.claim_lists(drafted))
         say(f"checking {total} claims")
-        judge = write.judge_with(ask)
+        ask_judge = write.judge_with(ask)
+
+        def judge(claim_text: str, source_text: str) -> dict:
+            checks["asked"] += 1
+            try:
+                return ask_judge(claim_text, source_text)
+            except Exception as exc:
+                checks["failed"] += 1
+                checks["last"] = f"{type(exc).__name__}: {exc}"
+                raise
+
         kept, partial, removed = verify.check_all(drafted, sources, judge)
+        if checks["asked"] and checks["failed"] == checks["asked"]:
+            # every check errored: the checker is down, which says nothing about the claims
+            raise RuntimeError(f"the claims could not be checked ({checks['last']})")
         if partial:
             say(f"rewriting {len(partial)} claims")
-            rewritten = write.rewrite(partial, sources, ask)
+            try:
+                rewritten, rewrite_error = write.rewrite(partial, sources, ask), ""
+            except Exception as exc:  # the claims that already stand are kept; only the partial ones are lost
+                rewritten, rewrite_error = {}, f"; the rewrite failed: {type(exc).__name__}: {exc}"
             for i, item in enumerate(partial):
                 claim = rewritten.get(i) or item["claim"]
-                result = verify.check_claim(claim, sources, judge) if i in rewritten else {"verdict": "partial", "reason": item["reason"]}
+                result = (verify.check_claim(claim, sources, judge) if i in rewritten
+                          else {"verdict": "partial", "reason": item["reason"] + rewrite_error})
                 if result["verdict"] == "ok":
                     _place(kept, item["where"], {"text": claim["text"], "keys": [s["key"] for s in result["support"]],
                                                  "support": result["support"]})
@@ -127,20 +148,58 @@ def build_briefing(topic: str, refresh: bool = False, progress=None, ask=None, e
         return briefing
     except Exception as exc:
         error = f"{type(exc).__name__}: {exc}"
-        store.mark_failed(slug, error, root, removed=removed)
+        try:
+            store.mark_failed(slug, error, root, removed=removed)
+        except Exception:
+            pass  # the index itself cannot be written; the entry reads as failed once the build times out
         return {"status": "failed", "slug": slug, "error": error}
 
 
-def start_build(topic: str, refresh: bool = False, **kwargs):
-    """Run build_briefing in a background thread (the web page's Build button) and return the thread.
+def _load_existing(slug: str, root: Path | None) -> dict | None:
+    """The stored briefing, with a damaged file treated as no briefing (a build then replaces it)."""
+    try:
+        return store.load_briefing(slug, root)
+    except ValueError:
+        return None
 
-    The outcome is read from the index: "building" with the step reached, then "fresh" or "failed".
+
+def start_build(topic: str, refresh: bool = False, root: Path | None = None, now: datetime | None = None, **kwargs):
+    """Start build_briefing in a background thread (the web page's buttons). Returns the thread,
+    or None when nothing was started: the briefing exists and `refresh` is off, or a build of it
+    is already running.
+
+    The slug is claimed here, before the thread starts, so a second press cannot start a
+    second paid build. The outcome is read from the index: "building" with the step reached,
+    then "fresh" or "failed".
     """
     import threading
-    thread = threading.Thread(target=build_briefing, args=(topic,), kwargs={"refresh": refresh, **kwargs},
-                              name=f"briefing-{store.slugify(topic)}", daemon=True)
+    slug = store.slugify(topic)
+    if _load_existing(slug, root) and not refresh:
+        return None
+    if not store.mark_building(slug, topic, now or datetime.now(), root):
+        return None
+    thread = threading.Thread(target=build_briefing, args=(topic,), name=f"briefing-{slug}", daemon=True,
+                              kwargs={"refresh": refresh, "root": root, "now": now, "claimed": True, **kwargs})
     thread.start()
     return thread
+
+
+def claims_markdown(claims: list[dict], papers: dict, passages: bool = False) -> str:
+    """Claims as one Markdown list for the web page: each with links to the papers it cites and,
+    with `passages`, the passage it rests on as a quote under it. One string, because a quote
+    is only indented under its claim when both are in the same Markdown block."""
+    def safe(text: str) -> str:
+        return str(text or "").strip().replace("$", "\\$")  # $ starts LaTeX in Streamlit
+
+    lines = []
+    for c in claims:
+        cites = " ".join(f"[{safe(papers.get(k, {}).get('cite', k))}]({papers.get(k, {}).get('link', '')})"
+                         for k in c.get("keys") or [])
+        lines.append(f"- {safe(c.get('text'))} {cites}".rstrip())
+        if passages:
+            for s in c.get("support") or []:
+                lines.append(f"\n    > {safe(s.get('passage'))}\n    >\n    > {safe(papers.get(s.get('key'), {}).get('cite', s.get('key')))}")
+    return "\n".join(lines)
 
 
 def _cites(claim: dict, papers: dict) -> str:

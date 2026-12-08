@@ -107,3 +107,37 @@ def test_a_garbled_briefings_index_leaves_the_old_folder_in_place(tmp_path):
     (tmp_path / "briefings").mkdir()
     out = pull.pull_cache(SOURCE, dest=tmp_path, run=_fake_scp({**GOOD, "index.json": "<html>"}))
     assert out["briefings"] is None and "could not be read" in out["briefings_error"] and (tmp_path / "briefings").exists()
+
+
+def test_scp_timing_out_on_a_briefing_leaves_the_old_folder_and_does_not_raise(tmp_path):
+    import subprocess
+    (tmp_path / "briefings").mkdir()
+    (tmp_path / "briefings" / "old-one.json").write_text("{}")
+    ok = _fake_scp({**GOOD, "index.json": BRIEF_INDEX})
+
+    def run(cmd, **kw):
+        if cmd[-2].endswith("momentum-crashes.json"):
+            raise subprocess.TimeoutExpired(cmd, 300)
+        return ok(cmd, **kw)
+
+    out = pull.pull_cache(SOURCE, dest=tmp_path, run=run)
+    assert out["error"] is None and out["briefings"] is None and out["briefings_error"]
+    assert [p.name for p in (tmp_path / "briefings").iterdir()] == ["old-one.json"]
+
+
+def test_a_swap_that_fails_puts_the_old_briefings_back(tmp_path, monkeypatch):
+    (tmp_path / "briefings").mkdir()
+    (tmp_path / "briefings" / "old-one.json").write_text("{}")
+    remote = {**GOOD, "index.json": BRIEF_INDEX, "momentum-crashes.json": "{}"}
+    real = pull.os.replace
+
+    def replace(src, dst):
+        if str(src).endswith("briefings.pull"):
+            raise PermissionError("locked")
+        return real(src, dst)
+
+    monkeypatch.setattr(pull.os, "replace", replace)
+    out = pull.pull_cache(SOURCE, dest=tmp_path, run=_fake_scp(remote))
+    assert out["briefings"] is None and "locked" in out["briefings_error"]
+    assert [p.name for p in (tmp_path / "briefings").iterdir()] == ["old-one.json"]
+    assert not (tmp_path / "briefings.old").exists()

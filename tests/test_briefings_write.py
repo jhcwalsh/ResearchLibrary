@@ -102,3 +102,12 @@ def test_asker_adds_up_tokens_and_cost_across_calls():
     assert ask.usage["cost_usd"] == pytest.approx(2.00 + 1.00 + 0.10 + 0.05)
     assert client.calls[1]["max_tokens"] == 500 and client.calls[1]["output_config"] == {"effort": "low"}
     assert "thinking" not in client.calls[0] and "temperature" not in client.calls[0]
+
+
+def test_asker_says_so_when_the_reply_was_cut_off():
+    client = _FakeClient()
+    client.messages.stream = lambda **kw: _FakeStream(SimpleNamespace(
+        stop_reason="max_tokens", content=[SimpleNamespace(type="text", text='{"half":')],
+        usage=SimpleNamespace(input_tokens=10, output_tokens=10)))
+    with pytest.raises(RuntimeError, match="cut off"):
+        write.Asker(client)(llm.SONNET, "p")

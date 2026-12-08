@@ -157,3 +157,50 @@ def test_quick_text_reads_as_plain_text_with_cites(tmp_path):
     assert text.splitlines()[0] == "Momentum crashes" and "Built from 3 library papers" in text
     assert "- Momentum crashes are rare but severe. [AuthorA 2016]" in text and "Papers to name" in text
     assert "question_vector" not in text
+
+
+# ── From the review ───────────────────────────────────────────────────────────
+
+def test_start_build_claims_the_slug_before_it_returns(tmp_path, monkeypatch):
+    ran = []
+    monkeypatch.setattr(build, "build_briefing", lambda topic, **kw: ran.append((topic, kw.get("claimed"))))
+    thread = build.start_build("Momentum crashes", root=tmp_path, now=NOW)
+    assert store.load_index(root=tmp_path)["momentum-crashes"]["status"] == "building"  # before the thread has done anything
+    thread.join()
+    assert ran == [("Momentum crashes", True)]
+    assert build.start_build("Momentum crashes", root=tmp_path, now=NOW) is None  # a second press does not start a second build
+
+
+def test_start_build_does_not_rebuild_an_existing_briefing_unless_asked(tmp_path, monkeypatch):
+    _build(tmp_path)
+    monkeypatch.setattr(build, "build_briefing", lambda topic, **kw: None)
+    assert build.start_build("Momentum crashes", root=tmp_path, now=NOW) is None
+    assert build.start_build("Momentum crashes", refresh=True, root=tmp_path, now=NOW) is not None
+
+
+def test_a_rewrite_that_fails_costs_only_the_partial_claims(tmp_path):
+    out, _ = _build(tmp_path, FakeModel(verdicts={"Crashes cluster in panic states.": "partial"}, fail_on="rewrite"))
+    assert out["status"] == "fresh" and len(out["quick"]["what_we_know"]) == 2
+    assert [(r["text"], r["verdict"]) for r in out["removed"]] == [("Crashes cluster in panic states.", "partial")]
+    assert "rewrite failed" in out["removed"][0]["reason"]
+
+
+def test_a_checker_that_is_down_is_reported_as_that_not_as_weak_claims(tmp_path):
+    out, _ = _build(tmp_path, FakeModel(fail_on="judge"))
+    assert out["status"] == "failed" and "could not be checked" in out["error"] and "model down" in out["error"]
+    assert store.load_briefing("momentum-crashes", root=tmp_path) is None
+
+
+def test_a_corrupt_briefing_file_is_rebuilt_not_fatal(tmp_path):
+    (tmp_path / "momentum-crashes.json").write_text("{not json", encoding="utf-8")
+    out, _ = _build(tmp_path)
+    assert out["status"] == "fresh"
+
+
+def test_claims_markdown_keeps_each_passage_under_its_claim_as_a_quote():
+    papers = {"A": {"cite": "Daniel & Moskowitz 2016", "link": "https://doi.org/10.1/A"}}
+    claims = [{"text": "Costs $5 and $6. ", "keys": ["A"], "support": [{"key": "A", "passage": "the exact words"}]}]
+    md = build.claims_markdown(claims, papers, passages=True)
+    assert md == ("- Costs \$5 and \$6. [Daniel & Moskowitz 2016](https://doi.org/10.1/A)\n\n"
+                  "    > the exact words\n    >\n    > Daniel & Moskowitz 2016")
+    assert build.claims_markdown(claims, papers, passages=False) == "- Costs \$5 and \$6. [Daniel & Moskowitz 2016](https://doi.org/10.1/A)"
