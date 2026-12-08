@@ -237,7 +237,57 @@ def cmd_pull(args, log: logging.Logger) -> int:
         return 1
     log.info(f"Pull: copied {', '.join(out['copied'])}; the library now has {out['papers']} papers."
              + (f" Not on the Mini: {', '.join(out['missing'])}." if out["missing"] else "")
+             + (f" {out['briefings']} briefings copied." if out.get("briefings") is not None else "")
              + " Restart Claude Desktop to use it.")
+    if out.get("briefings_error"):
+        log.error(f"Pull: {out['briefings_error']}.")
+        return 1
+    return 0
+
+
+def cmd_briefing(args, log: logging.Logger) -> int:
+    import os
+    from .briefings import build
+    if (os.environ.get("PULL_FROM") or "").strip():
+        log.error("Briefing: this machine holds a copy of the library (PULL_FROM is set), and the next pull would "
+                  "remove a briefing built here. Build it on the Mini: the Briefings page of the web app, or "
+                  "`docker exec papers research-admin briefing \"...\"` there.")
+        return 1
+    out = build.build_briefing(args.topic, refresh=args.refresh, progress=lambda msg: log.info(f"Briefing: {msg}"))
+    status = out.get("status")
+    if status == "exists":
+        log.info("Briefing: already written; add --refresh to rebuild it.\n")
+        out = out["briefing"]
+    elif status == "busy":
+        log.error("Briefing: a build of this topic is already running.")
+        return 1
+    elif status == "nothing":
+        log.info(f"Briefing: the library has nothing close to this ({out['relevant']} papers bear on it). Nothing was built.")
+        return 0
+    elif status == "failed":
+        log.error(f"Briefing: failed: {out['error']}")
+        for r in out.get("removed") or []:
+            log.error(f"  removed: {r['text']} ({r['reason']})")
+        return 1
+    print(build.quick_text(out))
+    cost = (out.get("usage") or {}).get("cost_usd")
+    if status == "fresh" and cost is not None:
+        log.info(f"Briefing: cost ${cost:.2f}.")
+    return 0
+
+
+def cmd_briefings(args, log: logging.Logger) -> int:
+    from datetime import datetime
+    from .briefings import store
+    index = store.load_index()
+    if not index:
+        log.info("Briefings: none yet.")
+        return 0
+    for slug, e in sorted(index.items(), key=lambda kv: kv[1].get("built_at") or "", reverse=True):
+        state = store.effective_status(e, datetime.now())
+        built = (e.get("built_at") or "never built")[:10]
+        log.info(f"{e.get('topic', slug)}  [{slug}]  {built}, {e.get('papers', 0)} papers"
+                 + ("" if state == "fresh" else f", last build {state}"))
     return 0
 
 
@@ -409,6 +459,14 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_pull = sub.add_parser("pull", help="Copy the Mini's library files to this machine")
     p_pull.set_defaults(func=cmd_pull)
+
+    p_briefing = sub.add_parser("briefing", help="Build a checked briefing on a topic from the library (calls Claude)")
+    p_briefing.add_argument("topic", help="The question or topic, in quotes")
+    p_briefing.add_argument("--refresh", action="store_true", help="Rebuild a briefing that already exists")
+    p_briefing.set_defaults(func=cmd_briefing)
+
+    p_briefings = sub.add_parser("briefings", help="List the stored briefings")
+    p_briefings.set_defaults(func=cmd_briefings)
 
     p_nightly = sub.add_parser("nightly", help="Refresh if Zotero changed, then discover (the Mini's daily job)")
     p_nightly.add_argument("--dry-run", action="store_true", help="Only check the library and dry-run discover")

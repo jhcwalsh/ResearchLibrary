@@ -11,6 +11,11 @@
   forgiving lookup), `gather.py` (ranking, each paper's text, staleness), `verify.py`
   (word-for-word passage check, verdicts), `write.py` (prompts, JSON reading, cost counting).
   Tests in `tests/test_briefings_*.py`.
+- Tasks 5 and 6: `briefings/build.py` (the whole build with injected model and embedding
+  calls; failed builds keep their removed claims in the index), commands `research-admin
+  briefing "<topic>" [--refresh]` and `briefings` in `cli.py` (the build refuses where
+  `PULL_FROM` is set), and `pull.py` now copies the Mini's briefings folder, replacing the
+  local one only when every listed briefing arrived. 393 pass.
 
 **Why**
 - Built on the Mini, library-only first (James's calls). A Haiku screen decides which papers
@@ -27,7 +32,7 @@
 - Haiku checks run one after another; a build may take several minutes.
 
 **Next**
-- Tasks 5 to 9: build, CLI and pull, Desktop tools, web page, review.
+- Tasks 7 to 9: Desktop tools, web page, review.
 
 ## 2026-12-06: Morning pull on the PC; arXiv fetch made sturdier
 

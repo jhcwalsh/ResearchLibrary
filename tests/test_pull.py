@@ -66,3 +66,44 @@ def test_the_command_needs_a_source_and_reports_what_it_copied(monkeypatch, capl
     assert args.func(args, log) == 0 and seen["source"] == SOURCE
     monkeypatch.setattr(pull, "pull_cache", lambda source: {"copied": [], "missing": [], "error": "boom", "papers": None})
     assert args.func(args, log) == 1
+
+
+# ── Briefings ─────────────────────────────────────────────────────────────────
+
+BRIEF_INDEX = json.dumps({"momentum-crashes": {"slug": "momentum-crashes", "topic": "Momentum crashes", "built_at": "2026-12-07T09:00:00",
+                                               "status": "building"},
+                          "half-done": {"slug": "half-done", "topic": "Half done", "built_at": None, "status": "building"}})
+
+
+def test_pull_copies_the_built_briefings_and_drops_builds_in_progress(tmp_path):
+    (tmp_path / "briefings").mkdir()
+    (tmp_path / "briefings" / "old-one.json").write_text("{}")
+    remote = {**GOOD, "index.json": BRIEF_INDEX, "momentum-crashes.json": '{"slug": "momentum-crashes"}'}
+    out = pull.pull_cache(SOURCE, dest=tmp_path, run=_fake_scp(remote))
+    assert out["briefings"] == 1 and out["briefings_error"] is None
+    folder = tmp_path / "briefings"
+    assert sorted(p.name for p in folder.iterdir()) == ["index.json", "momentum-crashes.json"]
+    index = json.loads((folder / "index.json").read_text(encoding="utf-8"))
+    assert list(index) == ["momentum-crashes"] and index["momentum-crashes"]["status"] == "fresh"
+    assert not (tmp_path / "briefings.pull").exists()
+
+
+def test_a_briefing_that_fails_to_arrive_leaves_the_old_folder_in_place(tmp_path):
+    (tmp_path / "briefings").mkdir()
+    (tmp_path / "briefings" / "old-one.json").write_text("{}")
+    out = pull.pull_cache(SOURCE, dest=tmp_path, run=_fake_scp({**GOOD, "index.json": BRIEF_INDEX}))
+    assert out["error"] is None and out["briefings"] is None and "momentum-crashes" in out["briefings_error"]
+    assert [p.name for p in (tmp_path / "briefings").iterdir()] == ["old-one.json"]
+    assert not (tmp_path / "briefings.pull").exists()
+
+
+def test_a_mini_with_no_briefings_is_not_an_error(tmp_path):
+    out = pull.pull_cache(SOURCE, dest=tmp_path, run=_fake_scp(GOOD))
+    assert out["error"] is None and out["briefings"] is None and out["briefings_error"] is None
+    assert not (tmp_path / "briefings").exists() and not (tmp_path / "briefings.pull").exists()
+
+
+def test_a_garbled_briefings_index_leaves_the_old_folder_in_place(tmp_path):
+    (tmp_path / "briefings").mkdir()
+    out = pull.pull_cache(SOURCE, dest=tmp_path, run=_fake_scp({**GOOD, "index.json": "<html>"}))
+    assert out["briefings"] is None and "could not be read" in out["briefings_error"] and (tmp_path / "briefings").exists()

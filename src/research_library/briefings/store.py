@@ -90,11 +90,26 @@ def mark_step(slug: str, step: str, root: Path | None = None) -> None:
         save_index(index, root)
 
 
-def mark_failed(slug: str, error: str, root: Path | None = None) -> None:
+def mark_failed(slug: str, error: str, root: Path | None = None, removed: list | None = None) -> None:
+    """Record a failed build; `removed` keeps the claims that did not survive, so James can see why."""
     index = load_index(root)
     if slug in index:
-        index[slug].update(status="failed", error=str(error)[:500])
+        index[slug].update(status="failed", error=str(error)[:500], removed=removed or [])
         save_index(index, root)
+
+
+def clear_building(slug: str, root: Path | None = None) -> None:
+    """Undo mark_building for a build that ended with nothing to store and nothing wrong."""
+    index = load_index(root)
+    entry = index.get(slug)
+    if not entry:
+        return
+    if entry.get("built_at"):
+        entry["status"] = "fresh"
+        entry.pop("started_at", None), entry.pop("step", None)
+    else:
+        del index[slug]
+    save_index(index, root)
 
 
 def _words(text: str) -> list[str]:
