@@ -1,5 +1,34 @@
 ﻿# Session notes
 
+## 2026-12-07: Topic briefings, stage one (in progress)
+
+**Done**
+- Nightly log read: arXiv returned 22 papers, so the 4-day look-back works. Inbox duplicate
+  fix pushed and deployed (4643644).
+- Design approved by James: `docs/superpowers/specs/2026-12-07-topic-briefings-design.md`.
+  Plan: `docs/superpowers/plans/2026-12-07-topic-briefings.md` (9 tasks).
+- New package `src/research_library/briefings/`: `store.py` (files, index, build lock,
+  forgiving lookup), `gather.py` (ranking, each paper's text, staleness), `verify.py`
+  (word-for-word passage check, verdicts), `write.py` (prompts, JSON reading, cost counting).
+  Tests in `tests/test_briefings_*.py`.
+
+**Why**
+- Built on the Mini, library-only first (James's calls). A Haiku screen decides which papers
+  bear on the question because similarity scores cannot tell a thin topic from an absent one
+  ("momentum crashes" 0.28 at best, "protein folding" 0.34).
+- Passage check lower-cases and rejoins hyphenated line breaks on both sides, a little more
+  forgiving than the design's "whitespace and quotes"; a stitched quote still fails.
+- Model calls are streamed and follow the repo's pattern (Sonnet writes, Haiku checks). No
+  refusal fallback is set; a refusal raises and the build is recorded as failed.
+
+**Broken / unsure**
+- No real briefing has been built yet; prompts are untested against the models. The first
+  real build needs James's go (about $0.30).
+- Haiku checks run one after another; a build may take several minutes.
+
+**Next**
+- Tasks 5 to 9: build, CLI and pull, Desktop tools, web page, review.
+
 ## 2026-12-06: Morning pull on the PC; arXiv fetch made sturdier
 
 **Done**
