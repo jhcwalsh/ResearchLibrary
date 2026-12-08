@@ -62,6 +62,8 @@ def stale_keys(briefing: dict, emb: dict, fulltext: dict | None) -> list[str]:
     used = [s for s in used if s is not None]
     if not used or not briefing.get("question_vector"):
         return []
+    if len(briefing["question_vector"]) != np.asarray(emb["vectors"]).shape[1]:
+        return []  # written with a different embedding model: cannot be compared
     floor, seen = min(used), set(prov.get("library_keys") or [])
     ranked = rank(briefing["question_vector"], emb, fulltext)
     return [k for k, s in ranked[:TOP_PAPERS] if k not in seen and s > floor]

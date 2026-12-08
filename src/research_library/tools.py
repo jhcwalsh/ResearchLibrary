@@ -7,6 +7,27 @@ from .llm import SONNET, response_text
 
 TOOLS: list[types.Tool] = [
     types.Tool(
+        name="get_briefing",
+        description=("Get the stored briefing that answers \"what do we know about <topic>?\" from the user's own "
+                     "library. Every claim in a briefing was checked against the text of the paper it cites. Use this "
+                     "first when the user asks what the literature or their library says about a topic. Returns the "
+                     "five-minute layer by default; depth \"full\" adds the detailed sections with the passage each "
+                     "claim rests on. It never builds a briefing: if none exists it says so and names the nearest ones."),
+        inputSchema={
+            "type": "object",
+            "properties": {
+                "topic": {"type": "string", "description": "The topic or question, e.g. 'momentum crashes'"},
+                "depth": {"type": "string", "enum": ["quick", "full"], "default": "quick"},
+            },
+            "required": ["topic"],
+        },
+    ),
+    types.Tool(
+        name="list_briefings",
+        description="List the stored topic briefings: topic, date written and how many papers each was built from.",
+        inputSchema={"type": "object", "properties": {}},
+    ),
+    types.Tool(
         name="search_papers",
         description="Search the Zotero library by keyword. Searches titles, authors, abstracts, and full-text where indexed.",
         inputSchema={
@@ -497,6 +518,10 @@ async def handle_tool(name: str, arguments: dict) -> list[types.TextContent]:
     discovery_text = discovery_handlers.handle(name, arguments)
     if discovery_text is not None:
         return _text(discovery_text)
+    from .briefings import handlers as briefing_handlers
+    briefing_text = briefing_handlers.handle(name, arguments)
+    if briefing_text is not None:
+        return _text(briefing_text)
 
     if name == "search_papers":
         results = zc.search_papers(arguments["query"], arguments.get("limit", 20))

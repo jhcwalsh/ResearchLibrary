@@ -70,3 +70,8 @@ def test_stale_when_a_new_paper_outranks_the_weakest_one_used():
 def test_not_stale_when_new_papers_score_below_everything_used():
     b = _briefing({"A": 0.99, "B": 0.70})
     assert gather.stale_keys({**b, "question_vector": Q.tolist()}, EMB, None) == []
+
+
+def test_a_briefing_written_with_other_embeddings_is_not_called_stale_and_does_not_crash():
+    b = _briefing({"A": 0.99, "B": 0.70})
+    assert gather.stale_keys({**b, "question_vector": [1.0, 0.0]}, EMB, None) == []

@@ -16,6 +16,13 @@
   briefing "<topic>" [--refresh]` and `briefings` in `cli.py` (the build refuses where
   `PULL_FROM` is set), and `pull.py` now copies the Mini's briefings folder, replacing the
   local one only when every listed briefing arrived. 393 pass.
+- Tasks 7 and 8: Claude Desktop tools `get_briefing` and `list_briefings` (read-only,
+  `briefings/handlers.py`, declared in `tools.py`); a "Briefings" page in `app.py` with a
+  Build box, build status with a Refresh button, the briefing with cite links and the
+  passages behind each claim, a stale note with Rebuild, and the removed claims. Builds run
+  in a background thread (`build.start_build`). Seen in Chrome against a briefing made from
+  the real library by a fake model (no Claude call); page text read, screenshots timed out.
+  README lists the two commands. 402 pass.
 
 **Why**
 - Built on the Mini, library-only first (James's calls). A Haiku screen decides which papers
@@ -32,7 +39,7 @@
 - Haiku checks run one after another; a build may take several minutes.
 
 **Next**
-- Tasks 7 to 9: Desktop tools, web page, review.
+- Task 9: review; then James's go for the first real build and a deploy.
 
 ## 2026-12-06: Morning pull on the PC; arXiv fetch made sturdier
 

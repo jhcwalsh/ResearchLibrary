@@ -48,6 +48,8 @@ Claude Desktop config (`%APPDATA%\Claude\claude_desktop_config.json`):
 | `research-admin pdfs` | Record which papers have a PDF in Zotero, for the search page's filter (the nightly job does this) |
 | `research-admin fulltext [--limit N]` | Read the text of PDFs from Zotero's full-text index, cut it into passages and embed them, for searching inside the papers. Only papers not yet in the store are read, so the first run does the whole library (about $1 of Voyage calls) and later runs only new papers (the nightly job does this) |
 | `research-admin evalsearch [--make N]` | Score the search ranking: for each saved question (`eval/search_questions.json`, written by Haiku from sampled papers) report where its paper lands, on abstracts only and with the PDF text |
+| `research-admin briefing "<topic>" [--refresh]` | Build a briefing on a topic from the library: the closest papers are read (abstract plus the most relevant PDF passages), Claude drafts it, and every claim is checked word for word against the paper it cites before it is stored in `.cache/briefings/`. Calls Claude (about $0.30). Run it on the Mini; it refuses where `PULL_FROM` is set. The web app's Briefings page has the same Build button |
+| `research-admin briefings` | List the stored briefings |
 | `research-admin pull` | On the PC: copy the Mini's index, embeddings, PDF record and PDF text here over scp (`PULL_FROM` in `.env`), so Claude Desktop sees the papers kept on the Mini. Nothing is replaced unless the index and embeddings both arrive. A Windows scheduled task ("ResearchLibrary Pull", 6:45am daily) runs it each morning and logs to `.cache/pull.log` |
 | `research-admin all [--force]` | refresh, embed, links, contents in order |
 

@@ -29,6 +29,8 @@ from src.research_library.search import highlight, library_search, query_terms
 from src.research_library.pdfs import load_pdf_keys
 from src.research_library.fulltext import FULLTEXT_PATH, load_fulltext
 from src.research_library.access import access_problem
+from src.research_library.briefings import build as briefing_build, handlers as briefing_handlers, store as briefing_store
+from src.research_library.briefings.write import ESTIMATE_USD
 from src.research_library.discovery import inbox, keep as discovery_keep, store as discovery_store
 
 def load_subcategories(cached_index: dict) -> dict:
@@ -48,7 +50,7 @@ if _access_problem:
 
 st.title("📚 Research Library")
 
-mode = st.sidebar.radio("Mode", ["Contents", "Inbox", "Archive", "Paper Map", "Search & Ask", "Browse Collections",
+mode = st.sidebar.radio("Mode", ["Contents", "Inbox", "Archive", "Paper Map", "Briefings", "Search & Ask", "Browse Collections",
                                  "Browse Tags", "Recent Papers", "Library Index"])
 
 
@@ -125,6 +127,24 @@ def paper_line(p: dict) -> str:
     title = re.sub(r"<[^>]+>", "", p["title"])
     title = md_safe(title).replace("[", "(").replace("]", ")")
     return f"- [{title}]({paper_link(p)}) · {short_cite(p)}"
+
+
+def render_claims(title: str, claims: list[dict], papers: dict):
+    """A list of checked claims, each with links to the papers it cites, and the passages they rest on."""
+    if not claims:
+        return
+    st.markdown(f"**{title}**")
+    lines = []
+    for c in claims:
+        cites = " ".join(f"[{md_safe(papers.get(k, {}).get('cite', k))}]({papers.get(k, {}).get('link', '')})"
+                         for k in c.get("keys") or [])
+        lines.append(f"- {md_safe(c['text'])} {cites}")
+    st.markdown("\n".join(lines))
+    with st.expander("The passages these rest on"):
+        for c in claims:
+            st.markdown(f"**{md_safe(c['text']).strip()}**")
+            for s in c.get("support") or []:
+                st.markdown(f"> {md_safe(s['passage'])}\n>\n> {md_safe(papers.get(s['key'], {}).get('cite', s['key']))}")
 
 
 def show_inbox_messages():
@@ -463,6 +483,110 @@ elif mode == "Paper Map":
             st.markdown(f"Closest to [{re.sub(r'<[^>]+>', '', all_papers[picked]['title'])}]"
                         f"({paper_link(all_papers[picked])}), best first:")
             st.markdown("\n".join(lines))
+
+
+# ── Briefings ─────────────────────────────────────────────────────────────────
+elif mode == "Briefings":
+    from datetime import datetime
+    st.caption("A briefing answers \"what do we know about X?\" from the papers in the library. Every claim was "
+               "checked against the text of the paper it cites; claims that failed are listed, not hidden.")
+    can_build = not (os.environ.get("PULL_FROM") or "").strip()
+    index = briefing_store.load_index()
+    now = datetime.now()
+
+    if can_build:
+        with st.form("briefing_build", clear_on_submit=True):
+            c1, c2 = st.columns([4, 1])
+            topic = c1.text_input("What do we know about...?", placeholder="momentum crashes",
+                                  label_visibility="collapsed")
+            go = c2.form_submit_button("Build")
+            st.caption(f"Building calls Claude: about ${ESTIMATE_USD:.2f} and a few minutes. Nothing else on this page costs anything.")
+        if go and topic.strip():
+            slug = briefing_store.slugify(topic)
+            if (index.get(slug) or {}).get("built_at"):
+                st.session_state["briefing_pick"] = slug
+                st.info("That briefing already exists; it is shown below. Use Rebuild to write it again.")
+            else:
+                briefing_build.start_build(topic.strip())
+                st.session_state["briefing_note"] = f"Started building \"{topic.strip()}\". Press Refresh in a minute or two."
+    else:
+        st.info("Briefings are built on the Mini's copy of this app. This machine shows the briefings copied by the last pull.")
+
+    if st.session_state.get("briefing_note"):
+        st.success(st.session_state.pop("briefing_note"))
+    index = briefing_store.load_index()
+    running = [e for e in index.values() if briefing_store.effective_status(e, now) == "building"]
+    for e in running:
+        st.warning(f"Building \"{e.get('topic', e['slug'])}\": {e.get('step', 'starting')}.")
+    if running:
+        st.button("Refresh")
+    for e in index.values():
+        if briefing_store.effective_status(e, now) == "failed":
+            reason = e.get("error") or "the build stopped without finishing"
+            with st.expander(f"The last build of \"{e.get('topic', e['slug'])}\" failed: {reason}"):
+                for r in e.get("removed") or []:
+                    st.markdown(f"- {md_safe(r['text'])} *({md_safe(r['reason'])})*")
+                if can_build and st.button("Try again", key=f"retry_{e['slug']}"):
+                    briefing_build.start_build(e.get("topic", e["slug"]), refresh=True)
+                    st.session_state["briefing_note"] = "Started again. Press Refresh in a minute or two."
+                    st.rerun()
+
+    built = sorted((e for e in index.values() if e.get("built_at")), key=lambda e: e["built_at"], reverse=True)
+    if not built:
+        st.info("No briefings yet." + (" Type a topic above and press Build." if can_build else ""))
+    else:
+        emb = load_embeddings()
+        ft = cached_fulltext(FULLTEXT_PATH.stat().st_mtime) if FULLTEXT_PATH.exists() else None
+        cached = load_cached_index() or {"categories": {}}
+        lib_papers = {p["key"]: p for c in cached["categories"].values() for p in c["papers"]}
+        slugs = [e["slug"] for e in built]
+        pick = st.session_state.get("briefing_pick")
+        slug = st.selectbox("Briefing", slugs, index=slugs.index(pick) if pick in slugs else 0,
+                            format_func=lambda s: f"{index[s]['topic']} ({index[s]['built_at'][:10]})")
+        b = briefing_store.load_briefing(slug)
+        if b is None:
+            st.error("This briefing is listed but its file is missing.")
+        else:
+            quick, papers = b["quick"], b["detail"].get("papers", {})
+            st.subheader(b["topic"])
+            words = (b.get("provenance") or {}).get("quick_words", 0)
+            st.caption(f"{quick['banner']} Written {b['built_at'][:10]}."
+                       + (f" Long: {words} words." if words > briefing_build.LONG_WORDS else ""))
+            note = briefing_handlers.stale_note(b, emb, ft, lib_papers)
+            if note:
+                st.warning(note)
+            if can_build and st.button(f"Rebuild (about ${ESTIMATE_USD:.2f})", key=f"rebuild_{slug}"):
+                briefing_build.start_build(b["topic"], refresh=True)
+                st.session_state["briefing_note"] = "Rebuild started. Press Refresh in a minute or two."
+                st.rerun()
+            st.markdown(md_safe(quick.get("headline", "")))
+            render_claims("What we know", quick["what_we_know"], papers)
+            render_claims("Thin or contested", quick["thin_or_contested"], papers)
+            if quick.get("papers_to_name"):
+                st.markdown("**Papers to name**")
+                st.markdown("\n".join(
+                    f"- [{md_safe(papers.get(p['key'], {}).get('cite', p['key']))}]({papers.get(p['key'], {}).get('link', '')}): "
+                    f"{md_safe(papers.get(p['key'], {}).get('title', ''))}. {md_safe(p.get('why', ''))}"
+                    for p in quick["papers_to_name"]))
+            if b["detail"].get("sections"):
+                st.markdown("#### Detail")
+                for i, section in enumerate(b["detail"]["sections"]):
+                    with st.expander(section["title"]):
+                        for c in section["claims"]:
+                            cites = " ".join(f"[{md_safe(papers.get(k, {}).get('cite', k))}]({papers.get(k, {}).get('link', '')})"
+                                             for k in c.get("keys") or [])
+                            st.markdown(f"- {md_safe(c['text'])} {cites}")
+                            for sup in c.get("support") or []:
+                                st.markdown(f"    > {md_safe(sup['passage'])}")
+            if b.get("removed"):
+                with st.expander(f"Removed after checking ({len(b['removed'])})"):
+                    st.caption("Drafted claims that the cited paper did not support. They are not part of the briefing.")
+                    for r in b["removed"]:
+                        st.markdown(f"- {md_safe(r['text'])} *({md_safe(r['reason'])})*")
+            cost = (b.get("usage") or {}).get("cost_usd")
+            read_pdf = sum(1 for v in papers.values() if v.get("read_as") == "pdf")
+            st.caption(f"{len(papers)} papers used, {read_pdf} read inside the PDF."
+                       + (f" This briefing cost ${cost:.2f} to build." if cost is not None else ""))
 
 
 elif mode == "Search & Ask":

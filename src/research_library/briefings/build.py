@@ -131,6 +131,18 @@ def build_briefing(topic: str, refresh: bool = False, progress=None, ask=None, e
         return {"status": "failed", "slug": slug, "error": error}
 
 
+def start_build(topic: str, refresh: bool = False, **kwargs):
+    """Run build_briefing in a background thread (the web page's Build button) and return the thread.
+
+    The outcome is read from the index: "building" with the step reached, then "fresh" or "failed".
+    """
+    import threading
+    thread = threading.Thread(target=build_briefing, args=(topic,), kwargs={"refresh": refresh, **kwargs},
+                              name=f"briefing-{store.slugify(topic)}", daemon=True)
+    thread.start()
+    return thread
+
+
 def _cites(claim: dict, papers: dict) -> str:
     return " ".join(f"[{papers.get(k, {}).get('cite', k)}]" for k in claim.get("keys") or [])
 
