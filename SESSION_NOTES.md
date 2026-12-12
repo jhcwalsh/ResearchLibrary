@@ -1,5 +1,65 @@
 ﻿# Session notes
 
+## 2026-12-11: Abstract backfill command (not yet run against Zotero)
+
+**Done**
+- Gap measured from the cached index (776 papers): 308 have no abstract, and 265 of those have a
+  PDF; 223 have no PDF (56 of them Titans Briefs); 476 have no DOI.
+- New `src/research_library/abstracts.py` and `research-admin abstracts [--apply] [--summaries]
+  [--limit N] [--no-pdf]`. The default is a dry run: for each paper with no abstract it asks
+  Crossref (by DOI, SSRN id or title) and then OpenAlex, and failing that has Haiku copy the
+  abstract out of the PDF text already in the full-text store, or write a labelled summary
+  where the paper prints none. The plan is saved to `.cache/abstract-backfill-plan.json`.
+  `--apply` writes that plan to Zotero, fills only blank fields, and lists what it set in
+  `.cache/zotero-abstract-backfill-<date>.json`. README has the row. 32 tests in
+  `tests/test_abstracts.py`; 433 pass.
+- Trial of the published-record step on the real 308, from a copy of the index, nothing
+  written: 137 abstracts (OpenAlex 99, Crossref 38), 95 DOIs, no failed lookups. A random 24
+  of the title matches were read against their Crossref records and all 24 were the right
+  paper. Of the 171 left, 156 have PDF text for the Haiku step and 15 have nothing to read.
+
+**Why**
+- Plan first, apply from the saved plan, so what goes into Zotero is what was read.
+- Papers are folded the way the index folds duplicates before looking for blanks. Filling a
+  blank copy whose twin has an abstract would change which copy the index keeps, and with it
+  the paper's key, topic and PDF text.
+- A title match needs the same words and a shared surname; with no authors on the Zotero
+  record, a title of five words or more and years within three. A DOI already on the record
+  is trusted when the titles agree, and reported (not used) when they do not.
+- Crossref holds subtitles apart ("Commercial Real Estate" + "New Paradigm or Old Story?"),
+  so title plus subtitle is compared too. Without that, 5 records with correct DOIs were
+  reported as pointing at a different paper.
+- A paper can have a working-paper DOI and a journal DOI. The DOI comes from the record
+  nearest the Zotero year (the journal one on a tie); the abstract from whichever has one.
+- OpenAlex's "abstract" for 9 Portfolio Management Research editorials was the author note
+  ("1. Bob Jones 1. is Chairman..."). Those are refused, and the trailing "TOPICS:" list that
+  70 of the abstracts found carry is cut off.
+- The copy check asks for 85% of the words in runs of four or more found in order in the
+  PDF's opening. On the real library no published abstract passed against another paper's
+  opening (10,506 pairs), and one merged word in a short abstract no longer fails it.
+- Crossref allows one search a second: at 0.3s, 25 of 308 lookups got a 429. Now one paper
+  a second, with a wait and retry on 429 and 5xx.
+- Nothing here touches the cached index. `refresh --force` re-reads Zotero and keeps topics
+  and summaries (topic fingerprints are built from keys, not abstracts), then `embed --force`.
+
+**Broken / unsure**
+- The Haiku step has only run against a fake client: the session that wrote it had no key.
+  Run `research-admin abstracts --limit 20` first and read the plan before the full run.
+- `pyproject.toml` says `mcp>=1.0.0`. A fresh install now gets mcp 2.x, where
+  `Server.list_tools` is gone, `research_library.server` fails to import and 3 tests fail.
+  Seen in a clean environment; not changed here. `mcp>=1.0.0,<2` avoids it.
+- 54 papers have an abstract under 150 characters (a line of blurb). Left alone.
+- One record's DOI leads to a retitled paper: 7FD7RAHB ("Tradable Macro Risk Factors...",
+  Crossref "Tradable Aggregate Risk Factors..."). The dry run reports it.
+
+**Next**
+- On the PC: `research-admin abstracts --limit 20`, read the plan, then the full dry run
+  (about 10 minutes of lookups plus about 160 Haiku calls), then `--apply`.
+- On the Mini: `docker exec papers research-admin refresh --force` and `embed --force`;
+  `research-admin pull` on the PC.
+- Then `research-admin download` (dry run) to see how many of the papers with no PDF the new
+  DOIs open up.
+
 ## 2026-12-07: Topic briefings, stage one built
 
 **Done**

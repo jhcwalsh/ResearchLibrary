@@ -13,6 +13,7 @@ Subcommands:
     pull      Copy the Mini's library files (index, embeddings, PDF text) to this machine
     evalsearch  Score the search ranking on a saved set of questions (--make writes the set)
     download  Attempt to fetch PDFs for items missing attachments
+    abstracts Fill in missing abstracts from the published record or the paper's own PDF (dry run by default)
     all       Run refresh, embed, links, contents in order
 
 Run `research-admin <command> --help` for per-subcommand options.
@@ -395,6 +396,54 @@ def cmd_download(args, log: logging.Logger) -> int:
     return 0
 
 
+def cmd_abstracts(args, log: logging.Logger) -> int:
+    """Plan the abstract backfill (the default, which writes nothing to Zotero) or apply the saved plan."""
+    import os
+    from . import abstracts
+
+    def say(msg):
+        log.info(f"Abstracts: {msg}")
+
+    if args.apply:
+        plan = abstracts.load_plan()
+        if plan is None:
+            log.error("Abstracts: no plan yet. Run `research-admin abstracts` first and read what it proposes.")
+            return 1
+        out = abstracts.apply_plan(plan, summaries=args.summaries, progress=say)
+        say(f"wrote {out['abstracts']} abstracts and {out['dois']} DOIs to Zotero; {out['held']} summaries held back "
+            f"(add --summaries to write them), {out['unchanged']} already filled, {out['failed']} failed.")
+        if out["log"]:
+            say(f"what was set is listed in {out['log']}.")
+            say("search will not see the new abstracts until the index is rebuilt. Where the index is built (the Mini): "
+                "`research-admin refresh --force`, then `research-admin embed --force`. Then `research-admin pull` on the PC.")
+        return 1 if out["failed"] else 0
+
+    from .zotero_client import get_all_papers
+    client = None
+    if not args.no_pdf:
+        import anthropic
+        client = anthropic.Anthropic()
+    papers = get_all_papers()
+    todo = abstracts.blank_abstracts(papers)
+    if args.limit is not None:
+        todo = todo[:args.limit]
+    say(f"{len(todo)} papers to look up ({len(papers)} records in Zotero). Nothing will be written to Zotero.")
+    plan = abstracts.build_plan(papers, abstracts.load_openings() if client else {}, client=client,
+                                mailto=(os.environ.get("UNPAYWALL_EMAIL") or "").strip(), limit=args.limit, progress=say)
+    path = abstracts.save_plan(plan)
+    c = abstracts.plan_counts(plan)
+    say(f"{c['published']} published abstracts found, {c['pdf-abstract']} copied from the paper's PDF, "
+        f"{c['pdf-summary']} summaries written from the PDF, {c['skipped']} papers with nothing; {c['dois']} DOIs found.")
+    for f in plan["flags"]:
+        say(f"check {f['key']} ({f['title'][:60]}): {f['flag']}")
+    if c["openalex_unanswered"]:
+        say(f"OpenAlex did not answer for {c['openalex_unanswered']} papers, so some abstracts it holds were missed; "
+            "running this again later picks them up.")
+    say(f"plan saved to {path}. Read it, then `research-admin abstracts --apply` "
+        "(add --summaries to write the summaries as well).")
+    return 0
+
+
 def cmd_all(args, log: logging.Logger) -> int:
     refresh_args = argparse.Namespace(force=args.force, check=False)
     rc = cmd_refresh(refresh_args, log)
@@ -476,6 +525,15 @@ def build_parser() -> argparse.ArgumentParser:
     p_download.add_argument("--download", action="store_true", help="Actually attach PDFs (default is dry-run)")
     p_download.add_argument("--limit", type=int, default=None, help="Max items to process")
     p_download.set_defaults(func=cmd_download)
+
+    p_abstracts = sub.add_parser("abstracts", help="Fill in missing abstracts (dry run unless --apply)")
+    p_abstracts.add_argument("--apply", action="store_true", help="Write the saved plan to Zotero")
+    p_abstracts.add_argument("--summaries", action="store_true",
+                             help="With --apply: also write the summaries made for papers that print no abstract")
+    p_abstracts.add_argument("--limit", type=int, default=None, help="Max papers to look up")
+    p_abstracts.add_argument("--no-pdf", action="store_true",
+                             help="Published records only: do not read the PDFs (no Claude calls)")
+    p_abstracts.set_defaults(func=cmd_abstracts)
 
     p_all = sub.add_parser("all", help="Run refresh, embed, links and contents in order")
     p_all.add_argument("--force", action="store_true", help="Force rebuild even if paper count unchanged")
