@@ -24,19 +24,30 @@ def _title_key(title: str) -> str:
     return re.sub(r"[^\w\s]", "", title.lower()).strip()[:60]
 
 
+def _title_keys(title: str) -> list[str]:
+    """The keys a title is folded on; two papers sharing either are one paper.
+
+    The first is `_title_key`, left as it is because discovery hashes it into the ids it
+    stores. The second is the whole title as letters and digits only, so "Self-Driving",
+    "Self Driving" and "Selfdriving" are one title. It is not cut short: long titles that
+    part only at the end ("... for Private Equity", "... for Private Real Estate") stay apart.
+    """
+    return ["60:" + _title_key(title), "all:" + re.sub(r"[\W_]", "", title.lower())]
+
+
 def deduplicate(papers: list[dict]) -> list[dict]:
     """
     Remove duplicate papers. Strategy:
       1. Exact DOI match → keep the copy with an abstract (or the first seen).
-      2. Normalised title match (first 60 chars, lowercase, no punctuation) → same rule.
+      2. Title match (either of `_title_keys`) → same rule.
     """
     seen_dois: dict[str, int] = {}   # doi → index in `unique`
-    seen_titles: dict[str, int] = {} # title_key → index in `unique`
+    seen_titles: dict[str, int] = {} # title key → index in `unique`
     unique: list[dict] = []
 
     for p in papers:
         doi = p["doi"].strip().lower() if p["doi"] else None
-        tkey = _title_key(p["title"])
+        tkeys = _title_keys(p["title"])
 
         # Check DOI collision
         if doi and doi in seen_dois:
@@ -47,10 +58,10 @@ def deduplicate(papers: list[dict]) -> list[dict]:
             continue
 
         # Check title collision
-        if tkey in seen_titles:
-            existing = unique[seen_titles[tkey]]
-            if p["abstract"] and not existing["abstract"]:
-                unique[seen_titles[tkey]] = p
+        hit = next((seen_titles[k] for k in tkeys if k in seen_titles), None)
+        if hit is not None:
+            if p["abstract"] and not unique[hit]["abstract"]:
+                unique[hit] = p
             continue
 
         # New unique paper
@@ -58,7 +69,8 @@ def deduplicate(papers: list[dict]) -> list[dict]:
         unique.append(p)
         if doi:
             seen_dois[doi] = idx
-        seen_titles[tkey] = idx
+        for k in tkeys:
+            seen_titles[k] = idx
 
     return unique
 

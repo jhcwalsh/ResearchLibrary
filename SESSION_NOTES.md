@@ -1,5 +1,43 @@
 ﻿# Session notes
 
+## 2026-12-12: Abstracts written to Zotero; duplicates now fold across a hyphen
+
+**Done**
+- PR #2 (abstract backfill) merged and pulled. `research-admin abstracts` run on the PC: 307
+  papers looked up, then `--apply` without `--summaries` wrote 165 abstracts and 78 DOIs to
+  Zotero, none failed. The 91 Haiku summaries were held back. What was set is listed in
+  `.cache/zotero-abstract-backfill-20261212-223433.json`.
+- Index and embeddings rebuilt on the Mini (`refresh --force`, `embed --force`), then pulled
+  to the PC. 164 of the 165 abstracts are in the pulled index word for word; the other key
+  (E7WDSQH7) was folded into its duplicate. A search on wording from a new abstract finds it.
+- `deduplicate` in `src/research_library/analysis.py` now folds two records when either the
+  old 60-character key or the whole title as letters and digits only is the same, so
+  "Self-Driving" and "Self Driving" are one paper. New `tests/test_deduplicate.py` (6 tests,
+  the first the index's duplicate folding has had). 452 pass.
+
+**Why**
+- The search check showed the same paper twice (28K5AZCZ and DT2TSGDT): the old key dropped
+  the hyphen but kept the space, so the two titles differed.
+- A first try, the first 50 letters and digits alone, was run against the real 887 records
+  and wrongly merged "Expected Returns for Private Equity" with "... for Private Real
+  Estate", and a book with its Titans Brief. So the new key is the whole title, never cut.
+- `_title_key` itself is untouched: discovery hashes it into the candidate ids it stores.
+
+**Broken / unsure**
+- Not deployed: the Mini is still at 2da391f, without PR #2 or this fix.
+- 7FD7RAHB's DOI leads to a slightly different title ("Aggregate" for "Macro"); left alone.
+- 17 of the 95 DOIs the plan found were not written; not traced. The summaries are written
+  from each PDF's opening pages only and none was checked against its paper.
+- Discovery's "already in the library" check still uses the old key, so a hyphen variant
+  could still reach the inbox.
+- This file holds 19 full entries; the rule is 10. The older ones need folding into History.
+
+**Next**
+1. Deploy, then `refresh --force` and `embed --force` on the Mini: against today's records
+   the fix folds two more papers (DT2TSGDT, J3238PUV), 801 to 799.
+2. Decide on the 91 summaries (`abstracts --apply --summaries`), after reading a sample.
+3. Look at the 51 papers nothing was found for.
+
 ## 2026-12-11: Abstract backfill command (not yet run against Zotero)
 
 **Done**
