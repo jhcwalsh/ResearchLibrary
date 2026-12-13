@@ -14,6 +14,9 @@
   old 60-character key or the whole title as letters and digits only is the same, so
   "Self-Driving" and "Self Driving" are one paper. New `tests/test_deduplicate.py` (6 tests,
   the first the index's duplicate folding has had). 452 pass.
+- Pushed and deployed (81aca4c): the Mini has PR #2 and the fix. Index rebuilt there again
+  and pulled: 799 papers, DT2TSGDT and J3238PUV folded into their twins, and the search
+  that showed the paper twice now shows it once.
 
 **Why**
 - The search check showed the same paper twice (28K5AZCZ and DT2TSGDT): the old key dropped
@@ -24,7 +27,9 @@
 - `_title_key` itself is untouched: discovery hashes it into the candidate ids it stores.
 
 **Broken / unsure**
-- Not deployed: the Mini is still at 2da391f, without PR #2 or this fix.
+- The deploy was checked from the container and its log only; the site was not opened in a
+  browser (it answers with the Cloudflare Access redirect).
+- Both copies of the two folded papers are still in Zotero; only the index folds them.
 - 7FD7RAHB's DOI leads to a slightly different title ("Aggregate" for "Macro"); left alone.
 - 17 of the 95 DOIs the plan found were not written; not traced. The summaries are written
   from each PDF's opening pages only and none was checked against its paper.
@@ -33,10 +38,9 @@
 - This file holds 19 full entries; the rule is 10. The older ones need folding into History.
 
 **Next**
-1. Deploy, then `refresh --force` and `embed --force` on the Mini: against today's records
-   the fix folds two more papers (DT2TSGDT, J3238PUV), 801 to 799.
-2. Decide on the 91 summaries (`abstracts --apply --summaries`), after reading a sample.
-3. Look at the 51 papers nothing was found for.
+1. Decide on the 91 summaries (`abstracts --apply --summaries`), after reading a sample.
+2. Look at the 51 papers nothing was found for, and the 17 DOIs not written.
+3. Give discovery's "already in the library" check the looser title match too.
 
 ## 2026-12-11: Abstract backfill command (not yet run against Zotero)
 
