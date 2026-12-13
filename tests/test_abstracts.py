@@ -279,7 +279,37 @@ def test_read_opening_passes_a_summary_through_and_rejects_a_stub():
     assert abstracts.read_opening(_client([{"kind": "summary", "text": summary}]), "T", OPENING) == \
         {"kind": "summary", "text": summary.strip()}
     assert abstracts.read_opening(_client([{"kind": "summary", "text": "Too thin."}]), "T", OPENING)["kind"] == "none"
-    assert abstracts.read_opening(_client([{"kind": "none", "text": ""}]), "T", OPENING)["kind"] == "none"
+
+
+SUMMARY = "The article argues that real assets differ widely in how they respond to inflation. " * 2
+
+
+def test_read_opening_asks_again_for_a_summary_when_the_first_answer_is_none():
+    # Asked once, Haiku answered "none" for readable articles that print no abstract (33 of
+    # 36 tried), so they went without a summary. Rewording the one question got them
+    # summaries but lost real abstracts elsewhere, so the question is left alone and a
+    # second one is asked.
+    sent = []
+    client = _client([{"kind": "none", "text": ""}, {"kind": "summary", "text": SUMMARY}], sent)
+    assert abstracts.read_opening(client, "T", OPENING) == {"kind": "summary", "text": SUMMARY.strip()}
+    assert len(sent) == 2
+    assert sent[1]["output_config"]["format"]["schema"]["properties"]["kind"]["enum"] == ["summary", "unreadable"]
+    assert OPENING in sent[1]["messages"][0]["content"]
+
+
+def test_read_opening_gives_nothing_when_the_second_answer_is_unreadable_or_thin():
+    none = {"kind": "none", "text": ""}
+    assert abstracts.read_opening(_client([none, {"kind": "unreadable", "text": ""}]), "T", OPENING) == \
+        {"kind": "none", "text": ""}
+    assert abstracts.read_opening(_client([none, {"kind": "summary", "text": "Too thin."}]), "T", OPENING) == \
+        {"kind": "none", "text": ""}
+
+
+def test_read_opening_asks_only_once_when_the_first_answer_is_an_abstract_or_a_summary():
+    for first in ({"kind": "abstract", "text": ABSTRACT}, {"kind": "summary", "text": SUMMARY}):
+        sent = []
+        assert abstracts.read_opening(_client([first], sent), "T", OPENING)["kind"] == first["kind"]
+        assert len(sent) == 1
 
 
 def test_load_openings_joins_each_papers_first_passages_up_to_the_cap(tmp_path):
@@ -319,7 +349,8 @@ def test_build_plan_tries_the_published_record_then_the_pdf():
         return json.dumps({"message": {"items": []}}).encode()
 
     summary = "The paper sets out how real assets differ in their sensitivity to inflation and growth. " * 2
-    client = _client([{"kind": "abstract", "text": ABSTRACT}, {"kind": "summary", "text": summary}, {"kind": "none", "text": ""}])
+    client = _client([{"kind": "abstract", "text": ABSTRACT}, {"kind": "summary", "text": summary}, {"kind": "none", "text": ""},
+                      {"kind": "unreadable", "text": ""}])
     openings = {"PDFABS01": OPENING, "PDFSUM01": "PGIM Institutional Advisory June 2019 ...", "DOIONLY1": "garbled"}
     plan = abstracts.build_plan(papers, openings, client=client, get=get, sleep=lambda s: None)
 

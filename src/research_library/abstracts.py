@@ -46,6 +46,13 @@ OPENING_SCHEMA = {
     "required": ["kind", "text"],
     "additionalProperties": False,
 }
+SUMMARY_SCHEMA = {
+    "type": "object",
+    "properties": {"kind": {"type": "string", "enum": ["summary", "unreadable"]},
+                   "text": {"type": "string"}},
+    "required": ["kind", "text"],
+    "additionalProperties": False,
+}
 
 
 # ── Is it the same paper? ─────────────────────────────────────────────────────
@@ -301,6 +308,11 @@ def read_opening(client, title: str, opening: str) -> dict:
 
     An "abstract" is the paper's own, copied out and checked against the opening; a copy
     that fails the check is dropped (kind "none"), never kept as if it were the paper's words.
+
+    Haiku is asked twice at most. Its first answer is often "none" for an article it can
+    read but that prints no abstract, so on "none" it is asked again for a summary alone
+    (`summarise_opening`). The first question is not reworded to stop that: every rewording
+    tried turned real abstracts into summaries as well.
     """
     from .discovery.summaries import _ask
     prompt = f"""Below is the opening of a paper or article titled "{title}", as text taken from its PDF.
@@ -325,7 +337,29 @@ set kind to "none" and leave text empty.
     if kind == "abstract":
         text = clean_abstract(text)
         return {"kind": "abstract", "text": text} if text and copied_from(text, opening) else {"kind": "none", "text": ""}
-    if kind == "summary" and len(text) >= MIN_ABSTRACT_CHARS:
+    if kind == "summary":
+        return {"kind": "summary", "text": text} if len(text) >= MIN_ABSTRACT_CHARS else {"kind": "none", "text": ""}
+    return summarise_opening(client, title, opening)
+
+
+def summarise_opening(client, title: str, opening: str) -> dict:
+    """{"kind": "summary" | "none", "text"}: a summary of a paper from its opening pages."""
+    from .discovery.summaries import _ask
+    prompt = f"""Below is the opening of a paper or article titled "{title}", as text taken from its PDF.
+It may include page headers, author details, download notices and broken words.
+
+Write two to four plain sentences on what it does and what it finds, using only what this
+text says. Set kind to "summary".
+
+Set kind to "unreadable", and leave text empty, only when the text cannot be read as the
+paper at all: a garbled scan, or nothing but a cover sheet or a contents page.
+
+<opening>
+{opening}
+</opening>"""
+    data = _ask(client, prompt, SUMMARY_SCHEMA)
+    text = " ".join((data.get("text") or "").split())
+    if data.get("kind") == "summary" and len(text) >= MIN_ABSTRACT_CHARS:
         return {"kind": "summary", "text": text}
     return {"kind": "none", "text": ""}
 

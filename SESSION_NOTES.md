@@ -1,5 +1,40 @@
 ﻿# Session notes
 
+## 2026-12-13: The PDF step asks twice, so readable papers with no abstract get a summary
+
+**Done**
+- Looked at the 51 papers the backfill found nothing for. 15 have no PDF text (5 are web
+  pages, 6 are journal items with a DOI but no PDF). 36 had a readable opening and still got
+  nothing: Haiku answered "none" for articles that simply print no abstract.
+- `read_opening` in `src/research_library/abstracts.py` now asks a second question when the
+  first answer is "none": new `summarise_opening`, which offers only a summary or
+  "unreadable". The first question is unchanged. Three new tests; 455 pass.
+- Tried on the 36 and, as a check, on the 23 papers whose abstract was copied from the PDF:
+
+  | Version | Of the 36, get a summary | Of the 23, still an abstract |
+  |---|---|---|
+  | As it was | 3 | 22 |
+  | One question, reworded (3 tries) | 23 to 35 | 16 to 18 |
+  | Two questions | 34 | 22 |
+
+**Why**
+- Rewording the single question (calling the third answer "unreadable", with and without
+  firmer wording) got the 36 their summaries but turned 4 to 6 real abstracts into
+  summaries. Asking twice cannot lose an abstract, because the first question is the same.
+- The two still "unreadable" have wrong titles and are front matter: AWMNPQ8I, 438BCGEP.
+
+**Broken / unsure**
+- Single runs, and Haiku is not steady: the same paper can flip between runs.
+- Not pushed, not deployed. The saved plan is unchanged: it still has 91 summaries and 51
+  skipped. About 340 Haiku calls went on the trials.
+- Wrong or cut-off titles in Zotero: AWMNPQ8I, 438BCGEP, 68HLCCHG, 62MQJPJR, LL2I2D4H.
+
+**Next**
+1. Rebuild the plan (`research-admin abstracts`) to pick up the extra summaries, read a
+   sample, then decide on `--apply --summaries`.
+2. Find PDFs for the 6 journal items that have a DOI but nothing to read.
+3. Give discovery's "already in the library" check the looser title match.
+
 ## 2026-12-12: Abstracts written to Zotero; duplicates now fold across a hyphen
 
 **Done**
