@@ -16,6 +16,12 @@
   | As it was | 3 | 22 |
   | One question, reworded (3 tries) | 23 to 35 | 16 to 18 |
   | Two questions | 34 | 22 |
+- Plan rebuilt with the two-question step over the 142 papers still blank: 3 abstracts
+  copied from the PDF, 122 summaries, 17 with nothing. All written to Zotero (`--apply`, then
+  `--apply --summaries`): 3 abstracts, 122 labelled summaries, 9 DOIs, none failed. Of the 307
+  papers blank on 12 Dec, 168 now have a real abstract, 122 a summary, 17 nothing.
+- Pushed and deployed (f73a4fd), index rebuilt on the Mini and pulled: 799 papers, all 125 of
+  today's texts in the index word for word, and a search finds one of the new summaries.
 
 **Why**
 - Rewording the single question (calling the third answer "unreadable", with and without
@@ -25,14 +31,17 @@
 
 **Broken / unsure**
 - Single runs, and Haiku is not steady: the same paper can flip between runs.
-- Not pushed, not deployed. The saved plan is unchanged: it still has 91 summaries and 51
-  skipped. About 340 Haiku calls went on the trials.
+- About 340 Haiku calls went on the trials. No summary was checked against its PDF, and
+  about 35 of the 122 speak of "the opening text"; each starts with the summary label.
+- `--apply` without `--summaries` holds back a DOI found for a paper whose text is a
+  summary; the DOI should not wait on that choice.
+- What was set: `.cache/zotero-abstract-backfill-20261213-103925.json` and `-104138.json`.
+  The 12 Dec plan is kept as `.cache/abstract-backfill-plan-20261212.json`.
 - Wrong or cut-off titles in Zotero: AWMNPQ8I, 438BCGEP, 68HLCCHG, 62MQJPJR, LL2I2D4H.
 
 **Next**
-1. Rebuild the plan (`research-admin abstracts`) to pick up the extra summaries, read a
-   sample, then decide on `--apply --summaries`.
-2. Find PDFs for the 6 journal items that have a DOI but nothing to read.
+1. The 17 still blank: find PDFs for the 6 journal items with a DOI, delete the 5 web pages.
+2. Write a found DOI even when its summary is held back.
 3. Give discovery's "already in the library" check the looser title match.
 
 ## 2026-12-12: Abstracts written to Zotero; duplicates now fold across a hyphen
