@@ -460,8 +460,9 @@ def apply_plan(plan: dict, summaries: bool = False, get_paper=None, update=None,
                progress=None, sleep=None) -> dict:
     """Write the plan to Zotero. Only blank fields are filled; nothing is overwritten.
 
-    Summaries (kind "pdf-summary") are held back unless `summaries` is true. A DOI is set
-    only on item types that have the field. Every field set is logged to `log_path`
+    Summaries (kind "pdf-summary") are held back unless `summaries` is true; the DOI found
+    for such a paper is written all the same. A DOI is set only on item types that have
+    the field. Every field set is logged to `log_path`
     ({key, title, set}) as it happens, so blanking those fields again undoes the run.
     Returns counts and the log's path (None when nothing was written).
     """
@@ -472,19 +473,20 @@ def apply_plan(plan: dict, summaries: bool = False, get_paper=None, update=None,
     out = {"abstracts": 0, "dois": 0, "held": 0, "unchanged": 0, "failed": 0, "log": None}
     written: list[dict] = []
     for e in plan["entries"]:
-        if e["kind"] == "pdf-summary" and not summaries:
-            out["held"] += 1
+        held = e["kind"] == "pdf-summary" and not summaries
+        out["held"] += 1 if held else 0
+        if held and not e.get("doi"):
             continue
         try:
             current = get_paper(e["key"])
             fields = {}
-            if current and e.get("abstract") and not (current.get("abstract") or "").strip():
+            if not held and current and e.get("abstract") and not (current.get("abstract") or "").strip():
                 fields["abstract"] = e["abstract"]
             if current and e.get("doi") and not (current.get("doi") or "").strip() \
                     and current.get("item_type") in DOI_TYPES:
                 fields["doi"] = e["doi"]
             if not fields:
-                out["unchanged"] += 1
+                out["unchanged"] += 0 if held else 1
                 continue
             try:
                 update(e["key"], **fields)

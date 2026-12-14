@@ -24,6 +24,9 @@
   today's texts in the index word for word, and a search finds one of the new summaries.
 - Committed `docs/superpowers/specs/2026-11-08-topic-briefings-design.md`, the fuller
   November design for briefings that had sat untracked. The 7 Dec file is the stage-one cut.
+- `apply_plan` now writes the DOI found for a paper even when its summary is held back
+  (one new test, 456 pass; README row says so). Not deployed. The 17 DOIs unwritten on 12 Dec
+  are traced: 9 sat on held summaries and went in today; 8 are on item types with no DOI field.
 
 **Why**
 - Rewording the single question (calling the third answer "unreadable", with and without
@@ -35,16 +38,14 @@
 - Single runs, and Haiku is not steady: the same paper can flip between runs.
 - About 340 Haiku calls went on the trials. No summary was checked against its PDF, and
   about 35 of the 122 speak of "the opening text"; each starts with the summary label.
-- `--apply` without `--summaries` holds back a DOI found for a paper whose text is a
-  summary; the DOI should not wait on that choice.
 - What was set: `.cache/zotero-abstract-backfill-20261213-103925.json` and `-104138.json`.
   The 12 Dec plan is kept as `.cache/abstract-backfill-plan-20261212.json`.
 - Wrong or cut-off titles in Zotero: AWMNPQ8I, 438BCGEP, 68HLCCHG, 62MQJPJR, LL2I2D4H.
 
 **Next**
 1. The 17 still blank: find PDFs for the 6 journal items with a DOI, delete the 5 web pages.
-2. Write a found DOI even when its summary is held back.
-3. Give discovery's "already in the library" check the looser title match.
+2. Give discovery's "already in the library" check the looser title match.
+3. Fix the wrong or cut-off titles in Zotero listed above.
 
 ## 2026-12-12: Abstracts written to Zotero; duplicates now fold across a hyphen
 

@@ -433,6 +433,22 @@ def test_apply_fills_only_blank_fields_and_holds_summaries_back(tmp_path):
     assert updates == [("SUMMARY1", {"abstract": abstracts.SUMMARY_LABEL + "s"})] and out["held"] == 0
 
 
+def test_apply_writes_the_doi_of_a_summary_that_is_held_back(tmp_path):
+    # A DOI is a fact about the paper: it does not wait on whether the summary is wanted.
+    summary = abstracts.SUMMARY_LABEL + "s"
+    zotero = {"SUMDOI01": _paper("SUMDOI01"), "SUMOWN01": _paper("SUMOWN01", doi="10.1/own")}
+    plan = {"entries": [_entry("SUMDOI01", kind="pdf-summary", abstract=summary, doi="10.1/found"),
+                        _entry("SUMOWN01", kind="pdf-summary", abstract=summary, doi="10.1/other")]}
+    updates = []
+    log = tmp_path / "log.json"
+    out = abstracts.apply_plan(plan, get_paper=zotero.get, update=lambda key, **f: updates.append((key, f)),
+                               log_path=log, sleep=lambda s: None)
+    assert updates == [("SUMDOI01", {"doi": "10.1/found"})]
+    assert out == {"abstracts": 0, "dois": 1, "held": 2, "unchanged": 0, "failed": 0, "log": log}
+    assert json.loads(log.read_text(encoding="utf-8")) == [
+        {"key": "SUMDOI01", "title": "Title SUMDOI01", "set": {"doi": "10.1/found"}}]
+
+
 def test_apply_retries_without_the_doi_and_counts_what_fails(tmp_path):
     zotero = {"PAIR0001": _paper("PAIR0001"), "DEAD0001": _paper("DEAD0001")}
     seen = []
