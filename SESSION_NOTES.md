@@ -22,6 +22,8 @@
   papers blank on 12 Dec, 168 now have a real abstract, 122 a summary, 17 nothing.
 - Pushed and deployed (f73a4fd), index rebuilt on the Mini and pulled: 799 papers, all 125 of
   today's texts in the index word for word, and a search finds one of the new summaries.
+- Committed `docs/superpowers/specs/2026-11-08-topic-briefings-design.md`, the fuller
+  November design for briefings that had sat untracked. The 7 Dec file is the stage-one cut.
 
 **Why**
 - Rewording the single question (calling the third answer "unreadable", with and without
