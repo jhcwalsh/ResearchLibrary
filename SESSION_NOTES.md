@@ -21,10 +21,11 @@
   anything new, so today it changes nothing in practice. The Mini's ledger was not checked.
 - Pushed and deployed (e132722); the site answers, not checked in a browser.
 - Later the same day: `merge_candidates` (folding the same paper across sources in one run)
-  got the same match, with two more tests. 461 pass. That commit is not pushed or deployed.
+  got the same match, with two more tests. 461 pass. Pushed and deployed (19c35a3) on
+  19 Dec; the site answers, not checked in a browser.
 
 **Next**
-- Push and deploy the `merge_candidates` commit when wanted.
+- Watch the next discovery run: it is the first real test of both title checks.
 
 ## 2026-12-13: The PDF step asks twice, so readable papers with no abstract get a summary
 
