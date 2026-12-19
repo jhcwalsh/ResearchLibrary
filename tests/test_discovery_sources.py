@@ -164,6 +164,28 @@ def test_drop_owned_drops_a_paper_already_seen_under_another_id():
     assert sources.drop_owned([again, other], {"categories": {}}, ledger) == [other]
 
 
+def test_drop_owned_matches_a_library_title_across_a_hyphen():
+    # The library has "Self-Driving"; a source spells it "Self Driving". One paper.
+    cand = {"id": "c1", "source": "ssrn", "title": "Toward a Self Driving Portfolio", "doi": ""}
+    other = {"id": "c2", "source": "ssrn", "title": "Toward a Self-Funding Portfolio", "doi": ""}
+    index = {"categories": {"T": {"papers": [{"key": "K1", "title": "Toward a Self-Driving Portfolio", "doi": ""}]}}}
+    assert sources.drop_owned([cand, other], index, ledger={}) == [other]
+
+
+def test_drop_owned_matches_a_seen_title_across_a_hyphen():
+    cand = {"id": "newid", "source": "ssrn", "title": "Toward a Self Driving Portfolio", "doi": ""}
+    ledger = {"oldid": {"status": "dismissed", "title": "Toward a Self-Driving Portfolio"}}
+    assert sources.drop_owned([cand], {"categories": {}}, ledger) == []
+
+
+def test_drop_owned_keeps_long_titles_that_differ_only_at_the_end():
+    cand = {"id": "c1", "source": "ssrn", "doi": "",
+            "title": "Demystifying Illiquid Assets: Expected Returns for Private Real Estate"}
+    index = {"categories": {"T": {"papers": [
+        {"key": "K1", "doi": "10.1/pe", "title": "Demystifying Illiquid Assets: Expected Returns for Private Equity"}]}}}
+    assert sources.drop_owned([cand], index, ledger={}) == [cand]
+
+
 def test_fetch_arxiv_retries_once_after_a_failed_request(monkeypatch):
     attempts = []
     body = (FIX / "arxiv_sample.xml").read_text(encoding="utf-8").encode("utf-8")

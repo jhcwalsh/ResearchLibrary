@@ -1,5 +1,31 @@
 ﻿# Session notes
 
+## 2026-12-18: Discovery's "already held" check uses the looser title match
+
+**Done**
+- `drop_owned` in `src/research_library/discovery/sources.py` now matches titles the way the
+  library folds its own duplicates (`analysis._title_keys`): the first 60 characters, or the
+  whole title with spaces and punctuation removed. So "Self Driving" from a source is caught
+  when the library holds "Self-Driving". Applies to both the library check and the
+  "already seen" check against the ledger.
+- Three new tests in `tests/test_discovery_sources.py` (hyphen vs library, hyphen vs seen,
+  long titles differing only at the end stay apart). 459 pass.
+
+**Why**
+- The 12 Dec dedup fix only covered the library's own index; discovery could still offer a
+  paper already held under a hyphen variant.
+- `_title_key` and `candidate_id` are untouched, so stored candidate ids do not change.
+
+**Broken / unsure**
+- Checked against the local ledger (199 entries) and index (799 papers): no entry matches
+  anything new, so today it changes nothing in practice. The Mini's ledger was not checked.
+- `merge_candidates` (folding the same paper across sources in one run) still uses the old
+  60-character key only. Not deployed.
+
+**Next**
+- Push and deploy when wanted.
+- Give `merge_candidates` the same match if cross-source hyphen variants show up.
+
 ## 2026-12-13: The PDF step asks twice, so readable papers with no abstract get a summary
 
 **Done**

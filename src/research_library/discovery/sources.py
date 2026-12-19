@@ -14,7 +14,7 @@ import xml.etree.ElementTree as ET
 from datetime import date, datetime, timedelta, timezone
 from urllib.parse import urlencode
 
-from ..analysis import _title_key
+from ..analysis import _title_key, _title_keys
 from ..zotero_client import _normalize_doi
 from . import store
 
@@ -375,11 +375,18 @@ def merge_candidates(cands: list[dict]) -> list[dict]:
     return groups
 
 
+def _owned_keys(title: str) -> set[str]:
+    """The keys a title is matched on here: the library's own two, so a hyphen or a run-together
+    word does not hide a paper that is already held. A blank title matches nothing."""
+    return set(_title_keys(title)) if _title_key(title) else set()
+
+
 def drop_owned(cands: list[dict], index: dict, ledger: dict) -> list[dict]:
     """Remove papers the library already has (by DOI or title) or James has already seen.
 
     "Seen" is by id or by title: SSRN re-posts papers under a new id, so the id alone lets
-    the same paper into the inbox twice.
+    the same paper into the inbox twice. Titles match the way the library folds its own
+    duplicates (`analysis._title_keys`).
     """
     dois, titles = set(), set()
     for cat in (index.get("categories") or {}).values():
@@ -387,15 +394,13 @@ def drop_owned(cands: list[dict], index: dict, ledger: dict) -> list[dict]:
             doi = _normalize_doi(p.get("doi") or "").lower()
             if doi:
                 dois.add(doi)
-            tk = _title_key(p.get("title") or "")
-            if tk:
-                titles.add(tk)
-    seen = {_title_key(e.get("title") or "") for e in ledger.values()} - {""}
+            titles |= _owned_keys(p.get("title") or "")
+    for e in ledger.values():
+        titles |= _owned_keys(e.get("title") or "")
     out = []
     for c in cands:
         doi = _normalize_doi(c.get("doi") or "").lower()
-        tk = _title_key(c.get("title") or "")
-        if (doi and doi in dois) or tk in titles or tk in seen or c.get("id") in ledger:
+        if (doi and doi in dois) or _owned_keys(c.get("title") or "") & titles or c.get("id") in ledger:
             continue
         out.append(c)
     return out
