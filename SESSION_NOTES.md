@@ -23,6 +23,7 @@
 - Later the same day: `merge_candidates` (folding the same paper across sources in one run)
   got the same match, with two more tests. 461 pass. Pushed and deployed (19c35a3) on
   19 Dec; the site answers, not checked in a browser.
+- 19 Dec: folded the 11 oldest entries of this file (15 Oct to 29 Nov) into History.
 
 **Next**
 - Watch the next discovery run: it is the first real test of both title checks.
@@ -389,357 +390,42 @@ file that can be refreshed nightly without a rebuild.
 - On the Mini, run `research-admin pdfs` once after deploying, or wait for the nightly job.
 - Full-text (PDF) search remains the next search step.
 
-## 2026-11-29 (evening): Server startup fix, week's papers in the email
-
-**Done**
-- Claude Desktop restarted and checked: a fresh copy of the server answers "What's new?" with
-  the moved message.
-- `server.py` now loads the inbox code (and so numpy) when the server starts.
-  New test `tests/test_server_startup.py`.
-- Saturday email has a "New this week" section (`discovery/weekly.py`): every pending paper
-  that arrived this week and is not already in "Recommended to keep", grouped by topic, with
-  a link and the first sentence of its summary. "Everything else" no longer counts them.
-  No model calls. One existing test's expected email changed to match. 281 tests pass.
-- SSRN papers now get abstracts. Cause: SSRN's feed carries none and its pages refuse scripts,
-  so all 32 SSRN papers in the last 14 digests had no abstract and no summary, and were
-  scored on the title alone. `sources.fill_ssrn_abstracts` asks Crossref (DOI
-  10.2139/ssrn.<id>, 40 per request) after de-duplication and before scoring; `run.py` calls
-  it and logs "abstracts: N of M". Live: 134 of 139 papers from the last five days filled.
-  286 tests pass. Pushed and deployed to the Mini.
-- Backfill on the Mini (one-off script in the container, digests copied first to
-  `~/apps/papers/logs/discovery-before-backfill-20261129`): of 136 stored papers with no
-  summary, 131 now have an abstract and a Haiku summary; 5 have no abstract anywhere. None of
-  the 136 was pending; they were kept, dismissed or expired. Topic and fit were left as scored.
-- Paper Map (`mapview.py`): a click now holds a paper's links so the pointer can visit the
-  papers it joins; a bar names the held paper (link) with a Release button; click again or
-  on empty space lets go; double-click opens a paper (a single click used to). Seen working
-  in Chrome on a local copy. Pushed and deployed.
-- Search & Ask now ranks by meaning (new `search.py`, `library_search`): the query is embedded
-  and scored against the library's embeddings, with boosts for the query's words in the
-  title, authors and abstract (a surname-only query puts that author first). Each result
-  shows relevance, topic, where the words matched and the best-matching abstract sentence.
-  Topic and year filters added. Falls back to a word match if Voyage is unreachable, and to
-  Zotero's keyword search when there is no index. Seen in Chrome. 297 tests pass. Not pushed.
-  No "has PDF" filter: the index does not record which papers have a PDF.
-- SSRN's feed has nothing approved since 26 Nov (Thanksgiving), which explains the zeros.
-
-**Why**
-- Loading numpy inside the first inbox call hung for as long as the server's input pipe sat
-  idle (seen in a stack dump, with a plain-pipe test client on Windows). Not seen in Claude
-  Desktop itself, but the fix is cheap and removes the risk.
-
-**Next**
-- Monday: read `~/apps/papers/logs/daily.log` on the Mini for the first nightly run.
-
-## 2026-11-29: Live on the Mini
-
-**Done**
-- Pushed master; cloned to `~/apps/papers` on the Mini; image built first time; container
-  `papers` up on 127.0.0.1:8512 (cache path, Pacific clock and sign-in refusal all checked).
-- Cloudflare (driven in James's browser at his request): Access application `papers` with an
-  email Allow policy `papers-me`; tunnel route papers.lazyeconomist.com to localhost:8512.
-  Without a login every path, including `/_stcore/*`, redirects to the Cloudflare sign-in.
-- Mini `.env` copied from the PC by James, plus team domain, public URL and the AUD tag.
-  `.jobs.env` uses the same ntfy topic as the other Mini jobs.
-- PC tasks "ResearchLibrary Discover" and "Weekly" disabled. `.cache` copied over with the
-  container stopped: 49 files, ledger identical (44 pending, 25 kept, 7 dismissed, 123 expired).
-- Rehearsals in the container passed (refresh --check, discover --dry-run, weekly --dry-run).
-  Three LaunchAgents loaded; the backup ran and wrote 49 files to Dropbox.
-- Runbook (`MacMiniHosting`) has port 8512 and the three jobs.
-- Phone check passed (James); `INBOX_MOVED_URL` is in the PC's `.env`; CLI and local app say the
-  inbox moved. Claude Desktop still needs a full quit and reopen to pick it up.
-- New discovery source "journals": every pm-research.com journal (JPM, JFDS, JFI, JAI and the
-  rest), fetched whole from OpenAlex by DOI prefix 10.3905 (`sources.fetch_journals`,
-  `journal_doi_prefixes` in the follow settings). No login: James asked for his pm-research
-  credentials to be added and that was declined; titles and abstracts are public, the PDF stays
-  behind his subscription. Looks back 3 extra days because OpenAlex lists articles a day or
-  two late; "Practical Applications" digests are left out. 278 tests pass; a live call
-  returned 9 papers for the past week, 8 with abstracts.
-
-**Broken / unsure**
-- Earlier today, now done: James's phone check, and `INBOX_MOVED_URL` in the PC's `.env`. Until that line
-  is in, the PC's Inbox page still works on a stale copy.
-- `refresh --check` says Zotero has 10 more items than the index, so tonight's 05:30 run will
-  rebuild (Haiku sorts the new papers, Sonnet redoes the changed topics). First real run of the
-  job on the Mini; cost not measured yet.
-- The PC's last three runs fetched almost nothing from arXiv and SSRN (holiday weekend?); the
-  Mini's rehearsal also got 0 from both. Check Monday.
-- The Mini runs Streamlit 1.67, the PC 1.41; pages not yet looked at on the Mini with a login.
-
-**Next**
-- James: add the PC line, restart Claude Desktop, do the phone check.
-- Monday: read `~/apps/papers/logs/daily.log` for the first nightly run and its cost.
-
-## 2026-11-28 (later): The app is ready for the Mini, not yet deployed
-
-**Done**
-- Decided with James: the Mini becomes home for the daily run, the inbox and the Saturday email;
-  the whole app is served at papers.lazyeconomist.com behind Cloudflare Access; the PC's inbox
-  retires. Spec and plan in `docs/superpowers/` (`2026-11-28-mini-hosting*`); steps, settings and
-  rollback in `deploy/README.md`.
-- `research-admin nightly` (refresh, then embed and contents only after a rebuild, then discover).
-  A keep now raises `total_fetched`, so it no longer sets off a full rebuild the next night.
-- `access.py`: with `AUTH_MODE=cloudflare` the app verifies the Access token itself and shows
-  nothing without one. New `app` extra (streamlit>=1.37, pyjwt[crypto]).
-- `INBOX_MOVED_URL` (for the PC after the switch): inbox tools, Inbox and Archive pages and
-  `discover / weekly / nightly` only say where the inbox went.
-- Inbox page: "Consider a link" form. New Archive page: a day's digest with what became of each
-  paper. `PUBLIC_URL` puts the public link in the Saturday email.
-- `Dockerfile`, `docker-compose.yml` (container `papers`, 127.0.0.1:8512, `./cache` mount),
-  `deploy/job.sh`, `backup.sh`, `lib.sh` and three LaunchAgent plists (backup 04:30, daily 05:30,
-  Saturday email 07:00), with lock, log and ntfy on failure.
-- 272 offline tests pass. Sign-in check, Archive and the Consider form seen in Chrome.
-
-**Why**
-- Keep writes to Zotero's web API, so a keep on the Mini reaches desktop Zotero by its own sync;
-  only the run, the digests and the ledger had to move.
-- The package is installed editable in the image: the cache path comes from the package's own
-  location, and a normal install would give the app and the nightly job different cache folders.
-- An independent review found nothing critical. Fixed from it: `AUTH_MODE` is set in the compose
-  file so the check cannot be forgotten; atomic writes use a temp file each; the index is written
-  atomically; the backup refuses to mirror a cache with no ledger.
-
-**Broken / unsure**
-- The image has never been built (no Docker on the PC) and the plists have never been loaded.
-- A keep in the same instant as the 05:30 ledger write, or during a rare index rebuild, can be
-  lost; it shows as pending again. `paper_index.md` is not kept on the Mini.
-- The Consider form was not submitted in the browser (it calls a model and writes to the inbox).
-
-**Next**
-- Cut over when James says deploy: `deploy/README.md`, and task 7 of the plan.
-- Monday: check discovery fetched papers again after the holiday.
-
-## 2026-11-28: Inbox page and Saturday email
-
-**Done**
-- "Inbox" page in `app.py`: pending discovery papers grouped by topic, filters, days left, Keep
-  and Dismiss per paper, "dismiss everything shown" behind a tick. Helpers in
-  `discovery/inbox.py` (`inbox_view`, `keep_message`, `clean_title`, `safe_url`, `fit_of`).
-- `research-admin weekly [--dry-run]` (`discovery/weekly.py`): counts, the "keep" papers with
-  links and summaries, what expires before the next email, last week's activity. Gmail over SSL
-  with an app password from `.env` (`GMAIL_USER`, `GMAIL_APP_PASSWORD`, `DIGEST_TO`).
-- Windows task "ResearchLibrary Weekly", Saturdays 07:00. James sent a real one at 22:38.
-- Specs and plan in `docs/superpowers/` (`2026-11-28-inbox-page*`, `2026-11-28-weekly-email*`).
-
-**Why**
-- The digest was only reachable by asking Claude Desktop, so it went unread: 62 pending and 115
-  expired on the day. The page calls the same keep and dismiss functions as the Desktop tools.
-- Two independent reviews, nothing critical. Fixed: a paper listed twice crashed the page; the
-  dismiss-all tick outlived a filter change; SMTP had no timeout; non-web links were linked; a
-  fit score stored as text broke the page and the email.
-
-**Broken / unsure**
-- Papers found before the 20 Nov topic rename keep their old topic names; keeping one files it
-  in Zotero and it joins the index at the next refresh.
-- The email's "keep" list is not capped. The recipient address is written to
-  `.cache/refresh_log.txt` (not in git).
-- Discovery fetched nothing on 28 Nov and 5 papers on 27 Nov. Probably Thanksgiving.
-
-## 2026-11-20: Library update, and a fix to categorisation
-
-**Done**
-- `research-admin all` failed at categorising: Haiku hit its 16K output cap (`stop_reason: max_tokens`)
-  on 748 papers. `categorize_papers` in `analysis.py` now streams with `max_tokens=64000` and effort
-  `low`. Reran: 832 Zotero items → 748 unique papers, 20 topics, embeddings, `paper_index.md` and
-  all 20 topic summaries rebuilt. 185 offline tests pass.
-
-**Why**
-- The single JSON answer grows by one line per paper, so it was always going to outgrow 16K. The SDK
-  needs streaming for a cap that high. Low effort is enough for labelling papers and leaves more room
-  for the answer.
-
-**Broken / unsure**
-- The topic list is rebuilt from scratch on every refresh, and the names did change this time (19 old,
-  20 new). Checked: all 20 new topics are followed (nothing was unfollowed). Discovery's saved search
-  queries are stored under the old names, so tomorrow's run writes new ones (a few cheap Haiku calls).
-
-**Next**
-- Past ~2000 papers, split categorisation into batches against a fixed topic list.
-
-**Later the same day: topic list stays fixed on refresh**
-- `build_index` now keeps the cached topics: papers keep their topic, only new papers go to Haiku
-  (`assign_to_categories`, must pick an existing name, falls back to the first topic otherwise),
-  and a topic whose papers are unchanged keeps its summary and subtopics without any model calls. A
-  topic whose papers have all left the library is dropped. `research-admin refresh --retopic` (or no
-  cache) still builds a new topic list. Changed topics get new subtopics, whose names can still
-  change. Topics are never split or added automatically, so use `--retopic` when one gets too big.
-- `tests/test_fixed_topics.py` (6 tests); 191 offline tests pass. `refresh --force` live: 20 topics
-  kept, 0 new papers, 0 model calls.
-
-## 2026-10-23 — Paper Map and a desktop launcher
-
-**Done**
-- `Research Library.bat` in the repo root: copy it to the desktop and double-click. It cds to the
-  repo (absolute path, edit `APP_DIR` if the repo moves), checks the venv exists, and runs
-  `streamlit run app.py` on the default port 8501 with the browser opening. Tested from the real
-  desktop folder (`D:\OneDrive\Desktop`): the app answered HTTP 200.
-- New "Paper Map" page in `app.py`, second in the sidebar. A d3 force-directed graph of the whole
-  library (or one topic): each paper is a dot coloured by topic and sized by its links; a line joins
-  it to its *k* most similar papers above a similarity floor, both from `embeddings.npz`. Hover
-  shows title and citation and lights up the neighbours, click opens the paper (DOI, URL, else
-  Scholar), drag and zoom work, the legend fades topics, and a text box rings papers matching a
-  title or author. Under the map, "Pick a paper" lists its 12 nearest papers with scores and topics.
-- `src/research_library/linkmap.py` (`build_link_graph`, `nearest_papers`: pure functions over the
-  two caches) and `src/research_library/mapview.py` (the HTML/JS template, d3 7.9.0 from cdnjs,
-  light and dark colours via `prefers-color-scheme`). Spec in `docs/superpowers/specs/`.
-- `tests/test_linkmap.py` (5 tests). 175 offline tests pass. Checked in Chrome on the dark theme:
-  map, hover, highlight and the nearest-papers list.
-- 24 Oct: new MCP tool `get_nearest_papers` (key, limit) in `tools.py` wraps `linkmap.nearest_papers`:
-  the starting paper, then neighbours best first with score, topic, authors, year and link, plus a note
-  that similarity is content not citation. 4 tests in `test_semantic_tools.py`; 179 pass. Claude Desktop
-  sees it after a restart. README mentions the map, the launcher and the tool.
-- 27 Oct: MCP tool `get_topic_summary` (topic name or unique fragment) returns the cached Contents-page
-  summary: overview, subtopic notes with counts, start-with papers, a `citations` map (key -> cite, title,
-  link) for every bracketed key, and a `stale` flag when the papers changed since it was written.
-  `list_categories` now says `has_topic_summary`. 6 tests; 185 pass. Live: all 19 topics have summaries.
-
-**Why**
-- "A graphical interface that links the research papers": the session notes already named the
-  cross-paper linkage map as the next project, and the embeddings make it free (no model calls).
-  Defaults of 4 links per paper and a 0.55 floor give 2082 links over 733 papers with 30 unlinked,
-  which reads as clusters rather than a hairball; the sliders let James thin or thicken it.
-
-**Broken / unsure**
-- Edges are content similarity, not citations; the caption says so. The map needs internet for
-  the d3 script. The iframe picks light or dark from the OS, not from Streamlit's own theme
-  setting, so a forced Streamlit theme that differs from the OS would mismatch.
-- The faded-neighbour opacity on hover (0.15) is a guess; may want to be lighter on the dark theme.
-
-**Next**
-- Try `get_topic_summary` and `get_nearest_papers` from Claude Desktop after a restart.
-- Possibly a 2D layout from the embeddings themselves (UMAP) instead of a force layout, if the
-  clusters are worth reading spatially.
-
-## 2026-10-16 (later still) — Daily paper discovery
-
-**Done**
-- New `research_library.discovery` package (store, sources, scoring, summaries, run, keep, cards, handlers),
-  `research-admin discover`, six MCP tools (get_new_papers, keep_new_papers, dismiss_new_papers, consider_paper,
-  get/set_followed_topics), preprint support in `zotero_client`, and the repo's first `README.md`. Design and
-  plan under `docs/superpowers/`. 173 tests pass.
-- Sources: arXiv (q-fin firehose plus one keyword query per topic, HTTPS with a retry), SSRN's listing feed
-  (binding 203, titles only: no source carries SSRN abstracts within days of posting), OpenAlex (abstracts,
-  mostly journals). OpenAlex has almost no recent SSRN papers and SSRN alert emails do not reach the connected
-  Gmail, so those routes were dropped.
-- Scoring: per-topic fit, floors calibrated on a 3-day window. With-abstract candidates that belonged scored
-  0.49-0.61 (floor 0.50); title-only ones score higher across the board and the relevant ones sat at 0.78-0.83
-  (floor 0.76). Within a topic candidates rank by margin over their own floor so SSRN titles do not crowd out arXiv.
-- First real run: 297 fetched, 292 new, 15 shown across 10 topics. The inbox renders through `get_new_papers`
-  and the cards read well. Scheduled task "ResearchLibrary Discover" runs daily at 06:30 and catches up after sleep.
-
-- Review fix pass (fresh reviewer, no critical findings): keep marks the ledger right after the Zotero write and survives index or embedding failures, so a retry never double-files; consider_paper answers in a sentence on any failure, strips a `doi:` prefix from page meta tags, and puts a previously dismissed paper back in the inbox; the inbox reads only digests with pending entries and vectors are stored at 6 dp; follow.json persists only explicit settings and is re-read before the run saves it; all JSON and npz writes are atomic. 183 tests pass.
-**Why**
-- James wants the library to feed itself: a daily digest he approves from Claude Desktop, with kept papers
-  folded into Zotero and the cached index without a paid rebuild.
-
-**Broken / unsure**
-- Floors come from one 3-day sample; watch the first week. SSRN cards have no abstract, so Haiku can only say
-  why the title fits. arXiv keyword queries find little in a 1-day window; the q-fin firehose carries the load.
-- `consider_paper` on a generic URL depends on publisher citation meta tags. Keeping a paper changes its topic
-  fingerprint, so the Contents page shows the "summary predates" caption until `research-admin contents` runs.
-- Not yet tried end to end: keeping a paper from Claude Desktop against the live Zotero library.
-
-**Next**
-- Tomorrow in Claude Desktop: "what's new", keep one, check it in Zotero and in semantic search.
-- The second project: the cross-paper linkage map and topic summaries over MCP.
-
-## 2026-10-16 (later) — Contents page with cited topic summaries
-
-**Done**
-- New `src/research_library/contents.py`: Sonnet 5.5 writes, per index category, a 150-250 word
-  overview, a note per subtopic and 3-6 "start with" papers, citing Zotero keys in square brackets.
-  Cached in `.cache/topic_summaries.json` (gitignored with the rest of `.cache/`) with a fingerprint,
-  so a topic is only rewritten when its papers or subtopic grouping change. Four topics run in parallel;
-  the file is saved after each one finishes.
-- `research-admin contents [--force]` in `cli.py`; `all` now runs it last.
-- `links.py`: `paper_link` helper (DOI, else URL, else Scholar search) shared with the app.
-- `app.py`: "Contents" is now the first sidebar mode. Filterable topic list on the left; on the right
-  the overview with `[KEY]` citations rendered as linked "Ilmanen et al. 2020" names, the start-with
-  list, and an expander per subtopic (newest first). Warns when a summary predates the topic's papers.
-- `tests/test_contents.py` (9 tests). 133 tests pass.
-- Live run wrote all 19 topics in about 50 seconds, none failed. Checked in a browser: overview,
-  subtopic expander, a topic with no subcategories, and the filter all render.
-
-**Why**
-- The Library Index page is a flat list; this gives a newcomer a way in to each topic, with every
-  claim traceable to a paper.
-
-**Broken / unsure**
-- Many citations show "n.d." because the year is missing in Zotero. Papers with no author show the
-  title twice ("Margin of Safety · Margin of Safety n.d."). Both are data quality, not code.
-- Summary quality has had one read-through, not a careful check against the papers.
-
-**Next**
-- Fill in missing years and authors in Zotero for the Titans Brief items, then `research-admin contents --force`.
-- Consider an MCP tool that returns a topic summary so Claude Desktop can use them too.
-
-## 2026-10-16 — Switched to Claude Haiku 5.5 / Sonnet 5.5
-
-**Done**
-- All 7 Claude calls moved from Haiku 4.5 / Sonnet 4.6 to `claude-haiku-5-5` / `claude-sonnet-5-5`
-  (`app.py`, `analysis.py`, `tools.py`). New `src/research_library/llm.py` holds the IDs and `response_text()`.
-- Effort set explicitly: low for keywords, category rescue and summaries; medium for categorising,
-  subcategories and answers. Small `max_tokens` caps (50, 300, 512, 1024) raised to leave room for thinking.
-- New `tests/test_llm.py`; the `ask_library` test mocks now return a thinking block first. 124 tests pass.
-  One live call to each model checked out.
-
-**Why**
-- The 5.5 models think by default, so every `content[0].text` read would have hit an empty thinking block.
-- Refusals now raise a clear `RefusalError` instead of a confusing empty answer.
-
-**Broken / unsure**
-- No server-side refusal fallback for the Sonnet calls: SDK 0.101 has no `fallbacks` parameter (needs 1.x).
-- Categorisation quality on the new models is untested until the next `research-admin refresh --force`.
-
-## 2026-10-15 (later) — PDF downloader fixed
-
-**Done**
-- `research-admin download` dry run: 192 papers have a DOI/URL but no PDF (59 with a DOI, 123 URL only).
-- `downloads.py`: uploads now go through `zotero_client.attach_pdf`. The old `attachment_simple` call
-  sends the full path as the filename, which Zotero rejects, so every upload would have failed.
-- Unpaywall contact email now comes from `UNPAYWALL_EMAIL` in `.env` (was `research@example.com`);
-  unset means Unpaywall is skipped with one warning. Added to `.env.example`.
-- `cli.py`: console logging no longer crashes on titles a cp1252 console can't print (e.g. λ).
-- New `tests/test_downloads.py` (8 tests). Downloads must now start with the `%PDF-` signature, so an HTML error page labelled octet-stream is never attached. Installed bs4 directly, not via reinstall, to avoid the exe lock.
-
-- Real run: **25 of 192 PDFs attached** (11 Unpaywall, 10 page scrape, 3 direct, 1 DOI page),
-  167 found no PDF, 0 rejected by Zotero. Spot-checked two in Zotero: named files with md5, so stored.
-
-**Why**
-- Reuse the August-verified attach path rather than fix a second copy of it.
-
-**Broken / unsure**
-- PDFs uploaded through the API have no full text until Zotero desktop syncs and indexes them.
-  Embeddings use title + abstract only, so they are unaffected.
-
-## 2026-10-15 — Progress review, index refresh committed
-
-**Done**
-- Reviewed the state of the repo. All 111 tests in `tests/` pass.
-- Committed the 13 Oct regenerated `paper_index.md`: 543 → 733 papers, 15 → 19 categories.
-  Machine Learning & AI in Finance is now the largest category (145 papers).
-- Started this file. Pushed the 4 commits that were waiting (voyage-finance-2 switch to full-text fetch fix).
-
-**Why**
-- The index rebuild was sitting uncommitted, and nothing since April was on the remote.
-- Checked whether the semantic cache was stale before committing: `refresh --check` reports
-  817 Zotero items both cached and live, and `embeddings.npz` holds 733 papers / 19 categories,
-  all built together at 13 Oct 22:36. So no rebuild was needed.
-
-- Later: reinstalled the package so `research-admin` works, and deleted the five dead root
-  `test_*.py` scratch scripts (untracked) plus their `.gitignore` lines.
-
-**Broken / unsure**
-- `research-admin.exe` had never been written because Claude Desktop runs `research-library.exe`
-  as an MCP server, and Windows locks a running exe, so pip aborted halfway. **Quit Claude Desktop
-  before any `pip install -e .`** or the install half-uninstalls and leaves a `~esearch_library` folder.
-- This repo has no `.claude/hooks/require-session-notes.sh`, so the notes rule is not enforced here.
-
-**Next**
-- The 167 papers with no free PDF are mostly paywalled or book summaries; attach those by hand in Zotero if wanted.
-
 ## History
 
+- 2026-11-29 (evening): Server loads the inbox code at startup (it could hang on first use).
+  Saturday email gained "New this week". SSRN papers get abstracts from Crossref
+  (`fill_ssrn_abstracts`), with a one-off backfill of 131 stored papers on the Mini. Paper Map
+  click holds a paper's links. Search & Ask ranks by meaning (`search.py`).
+- 2026-11-29: Live on the Mini: container `papers` on port 8512, papers.lazyeconomist.com behind
+  Cloudflare Access, three LaunchAgents (backup 04:30, daily 05:30, Saturday email 07:00), PC
+  tasks disabled, `INBOX_MOVED_URL` on the PC. New "journals" source: pm-research.com titles
+  from OpenAlex by DOI prefix 10.3905, no login.
+- 2026-11-28 (later): App made ready for the Mini: `research-admin nightly`, `access.py`
+  (verifies the Cloudflare token), Archive page, "Consider a link" form, Dockerfile, compose
+  and `deploy/`. The package is installed editable in the image so the app and the nightly job
+  share one cache folder. A keep in the same instant as the 05:30 ledger write can be lost.
+- 2026-11-28: Inbox page in `app.py` and `research-admin weekly` (the Saturday email over
+  Gmail). Built because the digest went unread when it was only reachable from Claude Desktop.
+- 2026-11-20: Categorising hit Haiku's output cap at 748 papers; now streams with a 64K cap.
+  Topic list stays fixed on refresh: only new papers go to Haiku, unchanged topics cost no
+  model calls, and `refresh --retopic` builds a new list. Past ~2000 papers, batch it.
+- 2026-10-23: Paper Map page (d3 graph from the embeddings; links are content similarity, not
+  citations) and the `Research Library.bat` launcher. MCP tools `get_nearest_papers` (24 Oct)
+  and `get_topic_summary` (27 Oct).
+- 2026-10-16 (later still): Daily paper discovery: the `discovery` package, `research-admin
+  discover`, six MCP tools, sources arXiv, SSRN and OpenAlex. Fit floors (0.50 with an
+  abstract, 0.76 title only) come from one 3-day sample.
+- 2026-10-16 (later): Contents page: Sonnet writes a cited overview per topic
+  (`contents.py`, `research-admin contents`), cached with a fingerprint so only changed
+  topics are rewritten.
+- 2026-10-16: Moved all Claude calls to Haiku 5.5 / Sonnet 5.5 (`llm.py` holds the ids and
+  `response_text()`); effort set explicitly; a refusal raises `RefusalError`.
+- 2026-10-15 (later): PDF downloader fixed (uploads go through `zotero_client.attach_pdf`,
+  downloads must start with `%PDF-`, Unpaywall email from `.env`). 25 of 192 PDFs attached;
+  the other 167 are mostly paywalled or book summaries.
+- 2026-10-15: Progress review; committed the regenerated index (733 papers, 19 topics) and
+  started this file. **Quit Claude Desktop before any `pip install -e .`**: it locks the
+  running exe and the install half-uninstalls.
 - 2026-08-14 — Nine Zotero write tools (add, tag, collect, attach PDF). A live smoke test found
   three bugs mocks had missed (DOI dedup never fired, `parentid=` keyword, attachment filename path).
   Pinned the flaky fulltext test to known papers; batch fulltext now picks papers that have text.
