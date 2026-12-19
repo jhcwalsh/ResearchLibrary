@@ -19,12 +19,12 @@
 **Broken / unsure**
 - Checked against the local ledger (199 entries) and index (799 papers): no entry matches
   anything new, so today it changes nothing in practice. The Mini's ledger was not checked.
-- `merge_candidates` (folding the same paper across sources in one run) still uses the old
-  60-character key only. Not deployed.
+- Pushed and deployed (e132722); the site answers, not checked in a browser.
+- Later the same day: `merge_candidates` (folding the same paper across sources in one run)
+  got the same match, with two more tests. 461 pass. That commit is not pushed or deployed.
 
 **Next**
-- Push and deploy when wanted.
-- Give `merge_candidates` the same match if cross-source hyphen variants show up.
+- Push and deploy the `merge_candidates` commit when wanted.
 
 ## 2026-12-13: The PDF step asks twice, so readable papers with no abstract get a summary
 

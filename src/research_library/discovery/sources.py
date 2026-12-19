@@ -338,9 +338,7 @@ def _match_keys(c: dict) -> list[str]:
         keys.append("arxiv:" + c["arxiv_id"])
     if c.get("ssrn_id"):
         keys.append("ssrn:" + str(c["ssrn_id"]))
-    tk = _title_key(c.get("title") or "")
-    if tk:
-        keys.append("title:" + tk)
+    keys.extend("title:" + k for k in sorted(_owned_keys(c.get("title") or "")))
     return keys
 
 
@@ -357,7 +355,10 @@ def _merge_two(a: dict, b: dict) -> dict:
 
 
 def merge_candidates(cands: list[dict]) -> list[dict]:
-    """Collapse duplicates across sources by DOI, arXiv id, SSRN id and title; set ids."""
+    """Collapse duplicates across sources by DOI, arXiv id, SSRN id and title; set ids.
+
+    Titles match the way the library folds its own duplicates (`analysis._title_keys`).
+    """
     groups: list[dict] = []
     by_key: dict[str, int] = {}
     for c in cands:

@@ -186,6 +186,23 @@ def test_drop_owned_keeps_long_titles_that_differ_only_at_the_end():
     assert sources.drop_owned([cand], index, ledger={}) == [cand]
 
 
+def test_merge_folds_the_same_paper_across_a_hyphen():
+    # arXiv spells it "Self-Driving", SSRN "Self Driving": no shared id, one paper.
+    a = {"source": "arxiv", "title": "Toward a Self-Driving Portfolio", "doi": "", "arxiv_id": "1", "ssrn_id": "",
+         "abstract": "", "extra": {}}
+    b = {"source": "ssrn", "title": "Toward a Self Driving Portfolio", "doi": "", "arxiv_id": "", "ssrn_id": "9",
+         "abstract": "Full abstract", "extra": {}}
+    merged = sources.merge_candidates([a, b])
+    assert len(merged) == 1 and merged[0]["abstract"] == "Full abstract" and merged[0]["arxiv_id"] == "1"
+
+
+def test_merge_keeps_long_titles_that_differ_only_at_the_end():
+    a = {"source": "ssrn", "title": "Demystifying Illiquid Assets: Expected Returns for Private Equity",
+         "doi": "", "arxiv_id": "", "ssrn_id": "1", "abstract": "", "extra": {}}
+    b = {**a, "ssrn_id": "2", "title": "Demystifying Illiquid Assets: Expected Returns for Private Real Estate"}
+    assert len(sources.merge_candidates([a, b])) == 2
+
+
 def test_fetch_arxiv_retries_once_after_a_failed_request(monkeypatch):
     attempts = []
     body = (FIX / "arxiv_sample.xml").read_text(encoding="utf-8").encode("utf-8")
