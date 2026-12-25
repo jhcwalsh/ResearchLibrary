@@ -2,6 +2,8 @@
 import json
 from pathlib import Path
 
+import pytest
+
 from research_library.discovery import sources
 
 FIX = Path(__file__).parent / "fixtures"
@@ -225,6 +227,77 @@ def _work(title, venue, doi="10.3905/jpm.2026.1.001", abstract=True):
             "primary_location": {"landing_page_url": f"https://doi.org/{doi}", "source": {"display_name": venue}},
             "authorships": [{"author": {"display_name": "Ada Lovelace"}}],
             "abstract_inverted_index": {"Breadth": [0], "tested": [1]} if abstract else None, "open_access": {}}
+
+
+def _refused_then(body, refusals):
+    attempts = []
+
+    def flaky(url, headers=None, timeout=30):
+        attempts.append(url)
+        if len(attempts) <= refusals:
+            raise OSError("429 Client Error: Too Many Requests")
+        return body
+
+    return attempts, flaky
+
+
+def test_fetch_openalex_waits_and_asks_once_more_after_a_refusal(monkeypatch):
+    attempts, flaky = _refused_then((FIX / "openalex_sample.json").read_text(encoding="utf-8"), refusals=1)
+    monkeypatch.setattr(sources, "_http_get", flaky)
+    waits = []
+    out = sources.fetch_openalex({"PE": ["private equity"]}, since=date(2026, 10, 14), mailto="me@example.org",
+                                 sleep=waits.append)
+    assert len(out) == 2 and len(attempts) == 2 and attempts[0] == attempts[1]
+    assert waits == [sources.OPENALEX_RETRY_WAIT]
+
+
+def test_fetch_openalex_gives_up_after_the_second_refusal(monkeypatch):
+    attempts, flaky = _refused_then("{}", refusals=99)
+    monkeypatch.setattr(sources, "_http_get", flaky)
+    waits = []
+    with pytest.raises(OSError):
+        sources.fetch_openalex({"PE": ["private equity"], "RE": ["real estate"]}, since=date(2026, 10, 14),
+                               mailto="me@example.org", sleep=waits.append)
+    assert len(attempts) == 2 and len(waits) == 1
+
+
+def test_fetch_journals_waits_and_asks_once_more_after_a_refusal(monkeypatch):
+    attempts, flaky = _refused_then(json.dumps({"results": [_work("Breadth", "The Journal of Portfolio Management")],
+                                                "meta": {"next_cursor": None}}), refusals=1)
+    monkeypatch.setattr(sources, "_http_get", flaky)
+    waits = []
+    out = sources.fetch_journals(["10.3905"], since=date(2026, 11, 28), mailto="me@example.org", sleep=waits.append)
+    assert len(out) == 1 and len(attempts) == 2 and waits == [sources.OPENALEX_RETRY_WAIT]
+
+
+def test_merge_counts_what_it_folds_and_what_only_the_looser_title_caught():
+    blank = {"doi": "", "arxiv_id": "", "ssrn_id": "", "abstract": "", "extra": {}}
+    cands = [{**blank, "source": "arxiv", "title": "Toward a Self-Driving Portfolio", "arxiv_id": "1"},
+             {**blank, "source": "ssrn", "title": "Toward a Self Driving Portfolio", "ssrn_id": "9"},
+             {**blank, "source": "arxiv", "title": "Deep Hedging", "arxiv_id": "2"},
+             {**blank, "source": "ssrn", "title": "Deep Hedging!", "ssrn_id": "8"}]
+    counts = {}
+    assert len(sources.merge_candidates(cands, counts)) == 2
+    assert counts == {"folded": 2, "folded_loose": 1}
+
+
+def test_drop_owned_counts_each_reason_and_what_only_the_looser_title_caught():
+    index = {"categories": {"T": {"papers": [{"key": "K1", "title": "Held By Doi", "doi": "10.1/held"},
+                                             {"key": "K2", "title": "Held by Title", "doi": ""},
+                                             {"key": "K3", "title": "Toward a Self-Driving Portfolio", "doi": ""}]}}}
+    ledger = {"seenid": {"status": "dismissed", "title": "Seen by Id"},
+              "old1": {"status": "pending", "title": "Seen by Title"},
+              "old2": {"status": "pending", "title": "A Risk-Parity Primer"}}
+    cands = [{"id": "a", "title": "Something Else", "doi": "10.1/HELD"},
+             {"id": "b", "title": "Held by title!", "doi": ""},
+             {"id": "c", "title": "Toward a Self Driving Portfolio", "doi": ""},
+             {"id": "seenid", "title": "Renamed Since", "doi": ""},
+             {"id": "e", "title": "Seen by Title", "doi": ""},
+             {"id": "f", "title": "A Risk Parity Primer", "doi": ""},
+             {"id": "g", "title": "Brand New", "doi": ""}]
+    counts = {}
+    assert [c["id"] for c in sources.drop_owned(cands, index, ledger, counts)] == ["g"]
+    assert counts == {"held": 3, "held_loose": 1, "seen": 3, "seen_loose": 1}
 
 
 def test_fetch_journals_asks_for_the_publisher_prefix_with_a_look_back_for_indexing_lag(monkeypatch):

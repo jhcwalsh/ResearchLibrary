@@ -186,6 +186,9 @@ ARXIV_FIREHOSE = "cat:q-fin.*"
 ARXIV_KEYWORD_CATS = "(cat:q-fin.* OR cat:econ.* OR cat:stat.ML OR cat:cs.LG)"
 SSRN_URL = "https://api.ssrn.com/content/v1/bindings/{binding}/papers?index={index}&count={count}&sort=0"
 OPENALEX_WORKS = "https://api.openalex.org/works"
+# Seconds to wait before the one retry of an OpenAlex request. It refuses a request now and
+# then (429, seen 13 and 23 Dec 2026) and is fine again the next day.
+OPENALEX_RETRY_WAIT = 30
 # Journals followed whole, by publisher DOI prefix. 10.3905 is Portfolio Management Research
 # (pm-research.com): JPM, Financial Data Science, Fixed Income, Alternative Investments,
 # Investing, Wealth Management, Private Markets Investing, Retirement, Derivatives, Beta
@@ -287,7 +290,17 @@ def fetch_ssrn(bindings: list[int], since: date, max_pages: int = 5, sleep=time.
     return out
 
 
-def fetch_openalex(topic_queries: dict[str, list[str]], since: date, mailto: str) -> list[dict]:
+def _openalex_get(params: dict, sleep) -> dict:
+    """One OpenAlex request; if it fails, wait and ask once more before giving up."""
+    url = OPENALEX_WORKS + "?" + urlencode(params)
+    try:
+        return json.loads(_http_get(url))
+    except Exception:
+        sleep(OPENALEX_RETRY_WAIT)
+        return json.loads(_http_get(url))
+
+
+def fetch_openalex(topic_queries: dict[str, list[str]], since: date, mailto: str, sleep=time.sleep) -> list[dict]:
     """One keyword search per topic over titles and abstracts published since `since`."""
     out: list[dict] = []
     for topic, queries in topic_queries.items():
@@ -296,13 +309,13 @@ def fetch_openalex(topic_queries: dict[str, list[str]], since: date, mailto: str
             continue
         params = {"filter": f"title_and_abstract.search:({phrases}),from_publication_date:{since.isoformat()}",
                   "per_page": 50, "select": OPENALEX_SELECT, "mailto": mailto}
-        data = json.loads(_http_get(OPENALEX_WORKS + "?" + urlencode(params)))
+        data = _openalex_get(params, sleep)
         out.extend(parse_openalex_work(w) for w in data.get("results") or [])
     return out
 
 
 def fetch_journals(doi_prefixes: list[str], since: date, mailto: str,
-                   skip_venues: tuple[str, ...] = JOURNAL_SKIP_VENUES) -> list[dict]:
+                   skip_venues: tuple[str, ...] = JOURNAL_SKIP_VENUES, sleep=time.sleep) -> list[dict]:
     """Everything a publisher's journals put out since `since`, found by DOI prefix on OpenAlex.
 
     No keywords: the journals are followed whole and the fit score decides what is shown.
@@ -318,7 +331,7 @@ def fetch_journals(doi_prefixes: list[str], since: date, mailto: str,
         for _ in range(JOURNAL_MAX_PAGES):
             params = {"filter": f"doi_starts_with:{prefix},from_publication_date:{start.isoformat()}",
                       "per_page": 200, "cursor": cursor, "select": OPENALEX_SELECT, "mailto": mailto}
-            data = json.loads(_http_get(OPENALEX_WORKS + "?" + urlencode(params)))
+            data = _openalex_get(params, sleep)
             found = [parse_openalex_work(w) for w in data.get("results") or []]
             out.extend(c for c in found if c["venue"].lower() not in skip)
             cursor = (data.get("meta") or {}).get("next_cursor")
@@ -354,10 +367,21 @@ def _merge_two(a: dict, b: dict) -> dict:
     return merged
 
 
-def merge_candidates(cands: list[dict]) -> list[dict]:
+def _count(counts: dict | None, name: str, loose: bool) -> None:
+    """Add one to `name`, and to `name`_loose when only the looser title key matched."""
+    if counts is None:
+        return
+    counts[name] = counts.get(name, 0) + 1
+    if loose:
+        counts[name + "_loose"] = counts.get(name + "_loose", 0) + 1
+
+
+def merge_candidates(cands: list[dict], counts: dict | None = None) -> list[dict]:
     """Collapse duplicates across sources by DOI, arXiv id, SSRN id and title; set ids.
 
     Titles match the way the library folds its own duplicates (`analysis._title_keys`).
+    `counts`, if given, is filled with how many were folded, and how many of those only
+    the looser title key caught.
     """
     groups: list[dict] = []
     by_key: dict[str, int] = {}
@@ -369,6 +393,7 @@ def merge_candidates(cands: list[dict]) -> list[dict]:
             groups.append(dict(c))
         else:
             groups[gi] = _merge_two(groups[gi], c)
+            _count(counts, "folded", all(k.startswith("title:all:") for k in keys if k in by_key))
         for k in keys:
             by_key[k] = gi
     for g in groups:
@@ -382,28 +407,38 @@ def _owned_keys(title: str) -> set[str]:
     return set(_title_keys(title)) if _title_key(title) else set()
 
 
-def drop_owned(cands: list[dict], index: dict, ledger: dict) -> list[dict]:
+def drop_owned(cands: list[dict], index: dict, ledger: dict, counts: dict | None = None) -> list[dict]:
     """Remove papers the library already has (by DOI or title) or James has already seen.
 
     "Seen" is by id or by title: SSRN re-posts papers under a new id, so the id alone lets
     the same paper into the inbox twice. Titles match the way the library folds its own
-    duplicates (`analysis._title_keys`).
+    duplicates (`analysis._title_keys`). `counts`, if given, is filled with how many were
+    held and how many seen, and how many of each only the looser title key caught.
     """
-    dois, titles = set(), set()
+    dois, held, seen = set(), set(), set()
     for cat in (index.get("categories") or {}).values():
         for p in cat.get("papers") or []:
             doi = _normalize_doi(p.get("doi") or "").lower()
             if doi:
                 dois.add(doi)
-            titles |= _owned_keys(p.get("title") or "")
+            held |= _owned_keys(p.get("title") or "")
     for e in ledger.values():
-        titles |= _owned_keys(e.get("title") or "")
+        seen |= _owned_keys(e.get("title") or "")
     out = []
     for c in cands:
         doi = _normalize_doi(c.get("doi") or "").lower()
-        if (doi and doi in dois) or _owned_keys(c.get("title") or "") & titles or c.get("id") in ledger:
-            continue
-        out.append(c)
+        keys = _owned_keys(c.get("title") or "")
+        strict = {k for k in keys if k.startswith("60:")}
+        if doi and doi in dois:
+            _count(counts, "held", False)
+        elif keys & held:
+            _count(counts, "held", not strict & held)
+        elif c.get("id") in ledger:
+            _count(counts, "seen", False)
+        elif keys & seen:
+            _count(counts, "seen", not strict & seen)
+        else:
+            out.append(c)
     return out
 
 

@@ -1,5 +1,33 @@
 ﻿# Session notes
 
+## 2026-12-24: OpenAlex gets one retry; the run says what each duplicate check caught
+
+**Done**
+- Read the Mini's nightly log for 19 to 23 Dec: all five runs exited 0. On 23 Dec OpenAlex
+  refused the request (429), so that source brought nothing; the same happened on 13 Dec.
+- `src/research_library/discovery/sources.py`: new `_openalex_get` waits 30 seconds
+  (`OPENALEX_RETRY_WAIT`) and asks once more when a request fails. Used by both
+  `fetch_openalex` and `fetch_journals`, which now take `sleep`.
+- `merge_candidates` and `drop_owned` take an optional `counts` dict. `run.py` logs it:
+  "168 fetched, 152 new (9 folded across sources, 5 already held, 2 already seen; the looser
+  title match caught 1)".
+- Six new tests in `tests/test_discovery_sources.py` and `tests/test_discovery_run.py`.
+  467 pass.
+
+**Why**
+- OpenAlex only supplies 3 to 6 papers a night, but a single refusal lost all of them.
+- The log gave totals only, so there was no way to tell whether the 18 Dec looser title
+  match ever catches anything.
+
+**Broken / unsure**
+- Journals were not asked for a retry but share the OpenAlex request, so they got it too.
+- A second refusal still drops the whole OpenAlex source for the night, as before.
+- Not pushed or deployed. The retry has not been seen against a real refusal.
+- 10 to 15 inbox papers have expired unread every day since 16 Dec.
+
+**Next**
+- Push and deploy when wanted, then read the new log line after a few nights.
+
 ## 2026-12-18: Discovery's "already held" check uses the looser title match
 
 **Done**
@@ -365,33 +393,11 @@ at random, so both are left out. Zotero's index saves downloading and parsing PD
 **Next**
 - Deploy, then copy the two store files to the Mini (or pay about $1 to rebuild there).
 
-## 2026-11-30: "Only papers with a PDF" filter on search
-
-**Done**
-- Search commit 7830197 pushed and deployed to the Mini; real searches run in the live
-  container ranked by meaning.
-- New `pdfs.py`: one paged Zotero call lists attachments and writes `.cache/pdf_keys.json`,
-  the keys of papers with a PDF. `research-admin pdfs` builds it; `nightly` runs it before
-  discover (skipped on `--dry-run`; a failure is logged and discover still runs).
-- `library_search` takes `with_pdf`; Search & Ask shows an "Only papers with a PDF" checkbox
-  once the record exists. README updated. Tests: `tests/test_pdfs.py` (3), one in
-  `test_search.py`, nightly tests updated for the new step. 302 pass.
-- Local: 602 PDF keys, 547 of the 749 indexed papers have one. Checkbox seen in Chrome on a
-  local copy (page text read; screenshots timed out).
-
-**Why**: the index is rebuilt only when the paper count changes, so PDFs get their own small
-file that can be refreshed nightly without a rebuild.
-
-**Broken / unsure**
-- A paper kept from the inbox with a PDF is not in the record until the next nightly run.
-- One library record has the authors' names as its title (Chambers, Dimson, Ilmanen).
-
-**Next**
-- On the Mini, run `research-admin pdfs` once after deploying, or wait for the nightly job.
-- Full-text (PDF) search remains the next search step.
-
 ## History
 
+- 2026-11-30: "Only papers with a PDF" filter on search: `pdfs.py` writes
+  `.cache/pdf_keys.json` from one paged Zotero call, `research-admin pdfs` builds it and
+  `nightly` refreshes it, so it stays current without an index rebuild.
 - 2026-11-29 (evening): Server loads the inbox code at startup (it could hang on first use).
   Saturday email gained "New this week". SSRN papers get abstracts from Crossref
   (`fill_ssrn_abstracts`), with a one-off backfill of 131 stored papers on the Mini. Paper Map

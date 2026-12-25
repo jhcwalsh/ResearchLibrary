@@ -86,9 +86,9 @@ def discover(days: int | None = None, force_queries: bool = False, dry_run: bool
         "arxiv": lambda: fetchers["arxiv"](window_from=window_from, window_to=window_to, topic_queries=topic_queries, sleep=sleep,
                                               progress=step),
         "ssrn": lambda: fetchers["ssrn"](bindings=follow.get("ssrn_bindings") or [], since=window_from.date(), sleep=sleep),
-        "openalex": lambda: fetchers["openalex"](topic_queries=topic_queries, since=window_from.date(), mailto=mailto),
+        "openalex": lambda: fetchers["openalex"](topic_queries=topic_queries, since=window_from.date(), mailto=mailto, sleep=sleep),
         "journals": lambda: fetchers["journals"](doi_prefixes=follow.get("journal_doi_prefixes") or [],
-                                                 since=window_from.date(), mailto=mailto),
+                                                 since=window_from.date(), mailto=mailto, sleep=sleep),
     }
     for name, call in calls.items():
         if name not in fetchers:
@@ -107,8 +107,12 @@ def discover(days: int | None = None, force_queries: bool = False, dry_run: bool
         step(f"  {name}: {len(found)} papers")
 
     # ── Dedupe, score, pick ──────────────────────────────────────────────────
-    cands = sources.drop_owned(sources.merge_candidates(raw), index, ledger)
-    step(f"{len(raw)} fetched, {len(cands)} new")
+    caught: dict[str, int] = {}
+    cands = sources.drop_owned(sources.merge_candidates(raw, caught), index, ledger, caught)
+    loose = sum(n for name, n in caught.items() if name.endswith("_loose"))
+    step(f"{len(raw)} fetched, {len(cands)} new ({caught.get('folded', 0)} folded across sources, "
+         f"{caught.get('held', 0)} already held, {caught.get('seen', 0)} already seen; "
+         f"the looser title match caught {loose})")
     # SSRN's feed has no abstracts; get them before scoring, which is far better with one.
     bare = sum(1 for c in cands if c.get("ssrn_id") and not c.get("abstract"))
     filled = 0

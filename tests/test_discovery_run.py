@@ -98,6 +98,21 @@ def test_discover_does_not_overwrite_follow_changes_made_during_the_run(tmp_path
     assert f["unfollowed"] == ["Small"] and f["last_run"] == "2026-10-16T06:30:00"
 
 
+def test_discover_says_how_many_papers_each_check_caught(tmp_path, monkeypatch):
+    ip, library = _setup(tmp_path)
+    monkeypatch.setenv("UNPAYWALL_EMAIL", "me@example.org")
+    fetchers = {"arxiv": lambda **kw: [_cand("New A"), _cand("Owned", doi="10.9/owned"), _cand("Small-One")],
+                "ssrn": lambda **kw: [_cand("New A!", source="ssrn", ssrn_id="7", arxiv_id="")],
+                "openalex": lambda **kw: []}
+    monkeypatch.setattr(run.summaries, "ensure_queries", lambda *a, **k: {"Big": ["q"], "Small": ["q"]})
+    said = []
+    run.discover(dry_run=True, progress=said.append, client=object(), now=datetime(2026, 10, 16, 6, 30),
+                 root=tmp_path / "disc", index_path=ip, library=library, fetchers=fetchers,
+                 embed=lambda texts: np.array([[1, 0.2, 0, 0] for _ in texts], dtype=np.float32))
+    assert ("4 fetched, 1 new (1 folded across sources, 2 already held, 0 already seen; "
+            "the looser title match caught 1)") in said
+
+
 def test_discover_asks_the_followed_journals_and_counts_them(tmp_path, monkeypatch):
     ip, library = _setup(tmp_path)
     asked = {}
