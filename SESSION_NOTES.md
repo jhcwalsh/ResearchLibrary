@@ -22,11 +22,12 @@
 **Broken / unsure**
 - Journals were not asked for a retry but share the OpenAlex request, so they got it too.
 - A second refusal still drops the whole OpenAlex source for the night, as before.
-- Not pushed or deployed. The retry has not been seen against a real refusal.
+- Pushed and deployed (e183758) on 25 Dec; the site answers, not checked in a browser.
+  The retry has not been seen against a real refusal.
 - 10 to 15 inbox papers have expired unread every day since 16 Dec.
 
 **Next**
-- Push and deploy when wanted, then read the new log line after a few nights.
+- Read the new log line on the Mini after a few nights.
 
 ## 2026-12-18: Discovery's "already held" check uses the looser title match
 
