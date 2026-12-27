@@ -34,6 +34,10 @@ DEFAULTS = {
     "min_fit_title_only": 0.76,
     "per_topic": 3,
     "max_total": 15,
+    # Topic phrases that add or take off a point in the interest score (discovery/taste.py),
+    # matched inside the topic name so they survive a rename. From James's decisions to 26 Dec 2026.
+    "lean_up": ["Asset Allocation", "Private Equity", "Private Credit", "Pension", "Endowment"],
+    "lean_down": ["Generative", "Topological", "Crypto", "Reinforcement", "Portfolio Construction"],
     "last_run": None,
 }
 

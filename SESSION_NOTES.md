@@ -13,6 +13,7 @@
 - Tested rules against the 227 keep or dismiss decisions on the Mini (analysis scripts are in
   the session scratchpad, not the repo). Wrote the design:
   `docs/superpowers/specs/2026-12-26-inbox-top-picks-design.md`. Nothing built yet.
+- Build: task 1 of 7, the interest score (`discovery/taste.py`, `lean_up`/`lean_down` in `store.DEFAULTS`, `tests/test_discovery_taste.py`).
 
 **Why**
 - James said 100 a week is too many and asked for rules drafted from his history. Four rules
