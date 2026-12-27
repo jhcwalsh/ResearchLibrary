@@ -107,3 +107,24 @@ def test_replay_scores_each_decision_with_only_the_earlier_ones():
 def test_replay_needs_enough_history():
     assert taste.replay(_history(79), store.DEFAULTS) is None and taste.replay([], store.DEFAULTS) is None
     assert taste.replay(_history(80), store.DEFAULTS)["scored"] == 20
+
+
+# ── The history is prepared once, not once per paper ─────────────────────────
+
+def test_ranking_normalises_each_past_decision_once(monkeypatch):
+    calls = []
+    real = taste._unit
+    monkeypatch.setattr(taste, "_unit", lambda v: calls.append(1) or real(v))
+    decided = [_d([1, 0], True)] * 20 + [_d([0, 1], False)] * 20
+    ranked = taste.rank([{"id": str(i), "vector": [1, 0.1 * i]} for i in range(30)], decided, store.DEFAULTS)
+    assert len(calls) <= 40 + 30, "one pass over the history, then one vector per paper"
+    assert ranked[0]["interest"]["reasons"] == ["like 10 of 10 similar papers you kept"]
+
+
+def test_a_prepared_history_scores_the_same_as_the_list_it_came_from():
+    decided = ([_d([1, 0], True)] * 12 + [_d([0, 1], False)] * 12 + [_d([1, 0, 0], True), _d(None, False), _d("x", True)])
+    ready = taste.prepare(decided)
+    for vector in ([1, 0], [0, 1], [1, 1], [1, 0, 0], None):
+        cand = {"vector": vector, "recommendation": "keep"}
+        assert taste.interest(cand, ready, store.DEFAULTS) == taste.interest(cand, decided, store.DEFAULTS)
+    assert taste.rank([{"id": "a", "vector": [1, 0]}], ready, store.DEFAULTS)[0]["interest"]["points"] == 2.0

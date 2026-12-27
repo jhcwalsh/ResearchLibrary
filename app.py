@@ -145,11 +145,13 @@ def show_inbox_messages():
         getattr(st, level)(md_safe(text))
 
 
-@st.cache_data(show_spinner=False)
-def load_decided(mtime: float) -> list[dict]:
-    """The papers already kept or dismissed, for the interest score; read again when the ledger changes
-    (the argument is the ledger file's age, and is the cache key)."""
-    return discovery_store.decided_candidates()
+@st.cache_resource(max_entries=1, show_spinner=False)
+def load_decided(mtime: float):
+    """The papers already kept or dismissed, made ready for the interest score; read again when the
+    ledger changes (the argument is the ledger file's age, and is the cache key). Kept as a resource
+    so the vectors are not copied on every rerun."""
+    from src.research_library.discovery import taste   # the same module object the inbox code uses
+    return taste.prepare(discovery_store.decided_candidates())
 
 
 def ledger_stamp() -> float:
