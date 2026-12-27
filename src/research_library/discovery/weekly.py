@@ -19,7 +19,7 @@ from . import inbox, store
 SMTP_HOST, SMTP_PORT = "smtp.gmail.com", 465
 SMTP_TIMEOUT = 30  # seconds; without one a dead network hangs until the task is killed, unlogged
 APP_URL = "http://localhost:8501"
-MAX_EXPIRING = 15
+MAX_TOP = 30  # top picks listed in full; the rest are counted and left to the Inbox
 WEEK = 7
 MIN_FIRST_LINE = 40  # a shorter "sentence" is an abbreviation ("U.S."), so keep reading
 
@@ -71,36 +71,27 @@ def write_overview(papers: list[dict], client=None) -> str | None:
 
 
 def build_weekly(cands: list[dict], ledger: dict, today: date, app_url: str | None = None,
-                 overview_writer=None) -> dict | None:
+                 overview_writer=None, decided: list[dict] | None = None, follow: dict | None = None) -> dict | None:
     """Subject, plain text and HTML for the week's email, or None when nothing is pending.
 
+    Papers are sorted by how likely James is to want them (`taste`, against `decided`, the papers
+    he has already kept or dismissed): top picks in full, the middle a line each by topic, the
+    least likely as counts. Every pending paper is in exactly one of the three.
     `app_url` is the app's public address (the Mini); without it the footer explains the PC route.
     `overview_writer`, given this week's new papers, returns the "This week in brief" paragraph;
     if it is missing, fails or returns nothing, the email is built without that section.
     """
-    view = inbox.inbox_view(cands, today)
+    view = inbox.inbox_view(cands, today, decided=decided, follow=follow)
     cards = [c for _topic, group in view["groups"] for c in group]
     if not cards:
         return None
-    cards.sort(key=lambda c: c["digest"], reverse=True)
 
-    keep = [c for c in cards if inbox.rec_of(c) == "keep"]
-    others = [c for c in cards if inbox.rec_of(c) != "keep"]
-    expiring = sorted((c for c in others if c["days_left"] < WEEK), key=lambda c: c["days_left"])
-    rest = [c for c in others if c["days_left"] >= WEEK]
+    top = view["top"]
+    listed, more = top[:MAX_TOP], max(0, len(top) - MAX_TOP)
+    middle = sorted(view["middle_groups"], key=lambda g: g[0])
+    low = sorted((topic, len(group)) for topic, group in view["low_groups"])
     new = sum(1 for c in cards if c["days_left"] > inbox.EXPIRE_DAYS - WEEK)
     going = sum(1 for c in cards if c["days_left"] < WEEK)
-    # This week's arrivals, by topic. Recommended ones are already listed in full above them.
-    fresh: dict[str, list[dict]] = {}
-    for c in rest:
-        if c["days_left"] > inbox.EXPIRE_DAYS - WEEK:
-            fresh.setdefault(c.get("topic") or "Unsorted", []).append(c)
-    by_topic: dict[str, int] = {}
-    for c in rest:
-        if c["days_left"] > inbox.EXPIRE_DAYS - WEEK:
-            continue  # named in the list above, so not counted again
-        topic = c.get("topic") or "Unsorted"
-        by_topic[topic] = by_topic.get(topic, 0) + 1
     week = _last_week(ledger, today)
     this_week = [c for c in cards if c["days_left"] > inbox.EXPIRE_DAYS - WEEK]
     overview = None
@@ -110,9 +101,14 @@ def build_weekly(cands: list[dict], ledger: dict, today: date, app_url: str | No
         except Exception:  # the model call is a nicety; the list of papers is the email
             overview = None
 
-    subject = f"Research Library: {_plural(len(cards), 'paper')} waiting, {len(keep)} recommended"
+    if top:
+        subject = f"Research Library: {len(top)} top pick{'s' if len(top) != 1 else ''}, {len(cards)} waiting"
+    else:
+        subject = f"Research Library: {len(cards)} waiting, no top picks"
     counts = f"{len(cards)} pending · {new} new this week · {going} expire before the next email"
     last_week = f"Last week: {week['kept']} kept, {week['dismissed']} dismissed, {week['expired']} expired unread"
+    more_line = f"and {more} more in the Inbox"
+    low_line = "Counted here, listed in the Inbox:"
     if app_url:
         footer = f"To keep or dismiss, open the Inbox: {app_url}"
         footer_html = f'To keep or dismiss, open the <a href="{html.escape(app_url)}">Inbox</a>.'
@@ -120,7 +116,6 @@ def build_weekly(cands: list[dict], ledger: dict, today: date, app_url: str | No
         footer = f"To keep or dismiss: start the app from the Research Library shortcut, then open the Inbox at {APP_URL}"
         footer_html = ('To keep or dismiss: start the app from the Research Library shortcut, '
                        f'then open the <a href="{APP_URL}">Inbox</a>.')
-    shown, hidden = expiring[:MAX_EXPIRING], len(expiring) - MAX_EXPIRING
 
     def title(c):
         return inbox.clean_title(c.get("title")) or "Untitled"
@@ -135,45 +130,49 @@ def build_weekly(cands: list[dict], ledger: dict, today: date, app_url: str | No
         bits = [short_cite({**c, "title": title(c)})]
         if inbox.fit_of(c) is not None:
             bits.append(f"fit {inbox.fit_of(c):.2f}")
+        if c["days_left"] < WEEK:
+            bits.append(_days_phrase(c["days_left"]))
         return " · ".join(bits)
+
+    def why(c):
+        return " · ".join(((c.get("interest") or {}).get("reasons") or [])[:3])
 
     # ── Plain text ──
     lines = [counts, ""]
     if overview:
         lines += ["This week in brief", "", overview, ""]
-    if keep:
-        lines += ["Recommended to keep", ""]
-        for c in keep:
+    if listed:
+        lines += ["Top picks", ""]
+        for c in listed:
             lines += [title(c), "  " + facts(c)]
-            if c.get("summary"):
-                lines.append("  " + str(c["summary"]))
+            if why(c):
+                lines.append("  " + why(c))
+            if _first_sentence(c.get("summary")):
+                lines.append("  " + _first_sentence(c.get("summary")))
             if inbox.safe_url(c.get("url")):
                 lines.append("  " + inbox.safe_url(c.get("url")))
             lines.append("")
-    if fresh:
-        lines += ["New this week", ""]
-        for topic in sorted(fresh):
+        if more:
+            lines += [more_line, ""]
+    if middle:
+        lines += ["Worth a look", ""]
+        for topic, group in middle:
             lines.append(topic)
-            for c in fresh[topic]:
+            for c in group:
                 lines.append(f"- {title(c)} ({brief(c)})")
                 if _first_sentence(c.get("summary")):
                     lines.append("  " + _first_sentence(c.get("summary")))
                 if inbox.safe_url(c.get("url")):
                     lines.append("  " + inbox.safe_url(c.get("url")))
             lines.append("")
-    if shown:
-        lines += ["Expiring before next Saturday", ""]
-        lines += [f"- {title(c)} ({_days_phrase(c['days_left'])})" for c in shown]
-        if hidden > 0:
-            lines.append(f"and {hidden} more")
-        lines.append("")
-    if by_topic:
-        lines += ["Everything else", ""] + [f"- {t}: {n}" for t, n in sorted(by_topic.items())] + [""]
+    if low:
+        lines += ["Less likely", "", low_line] + [f"- {t}: {n}" for t, n in low] + [""]
     lines += [last_week, "", footer]
     text = "\n".join(lines)
 
     # ── HTML ── (every string that came from a paper goes through html.escape)
     e = html.escape
+    grey = 'style="color:#666"'
 
     def linked(c):
         url = inbox.safe_url(c.get("url"))
@@ -182,27 +181,27 @@ def build_weekly(cands: list[dict], ledger: dict, today: date, app_url: str | No
     parts = [f"<p>{e(counts)}</p>"]
     if overview:
         parts.append(f"<h3>This week in brief</h3><p>{e(overview)}</p>")
-    if keep:
-        parts.append("<h3>Recommended to keep</h3>")
-        for c in keep:
-            summary = f"<br>{e(str(c['summary']))}" if c.get("summary") else ""
-            parts.append(f'<p><b>{linked(c)}</b><br><span style="color:#666">{e(facts(c))}</span>{summary}</p>')
-    if fresh:
-        parts.append("<h3>New this week</h3>")
-        for topic in sorted(fresh):
+    if listed:
+        parts.append("<h3>Top picks</h3>")
+        for c in listed:
+            reasons = f"<br><span {grey}>{e(why(c))}</span>" if why(c) else ""
+            line = _first_sentence(c.get("summary"))
+            summary = f"<br>{e(line)}" if line else ""
+            parts.append(f"<p><b>{linked(c)}</b><br><span {grey}>{e(facts(c))}</span>{reasons}{summary}</p>")
+        if more:
+            parts.append(f"<p>{e(more_line)}</p>")
+    if middle:
+        parts.append("<h3>Worth a look</h3>")
+        for topic, group in middle:
             items = ""
-            for c in fresh[topic]:
+            for c in group:
                 line = _first_sentence(c.get("summary"))
-                items += (f'<li>{linked(c)} <span style="color:#666">({e(brief(c))})</span>'
+                items += (f"<li>{linked(c)} <span {grey}>({e(brief(c))})</span>"
                           + (f"<br>{e(line)}" if line else "") + "</li>")
             parts.append(f"<p><b>{e(topic)}</b></p><ul>{items}</ul>")
-    if shown:
-        items = "".join(f"<li>{linked(c)} ({e(_days_phrase(c['days_left']))})</li>" for c in shown)
-        more = f"<p>and {hidden} more</p>" if hidden > 0 else ""
-        parts.append(f"<h3>Expiring before next Saturday</h3><ul>{items}</ul>{more}")
-    if by_topic:
-        items = "".join(f"<li>{e(t)}: {n}</li>" for t, n in sorted(by_topic.items()))
-        parts.append(f"<h3>Everything else</h3><ul>{items}</ul>")
+    if low:
+        items = "".join(f"<li>{e(t)}: {n}</li>" for t, n in low)
+        parts.append(f"<h3>Less likely</h3><p {grey}>{e(low_line)}</p><ul>{items}</ul>")
     parts.append(f"<p>{e(last_week)}</p>")
     parts.append(f'<p style="color:#666">{footer_html}</p>')
     body = "\n".join(parts)
@@ -227,7 +226,8 @@ def send_weekly(today: date | None = None, dry_run: bool = False, env=None, root
     """Build the email and send it. Status is sent, dry_run, nothing_pending or not_configured."""
     env = os.environ if env is None else env
     mail = build_weekly(store.pending_candidates(root), store.load_ledger(root), today or date.today(),
-                        app_url=(env.get("PUBLIC_URL") or "").strip() or None, overview_writer=overview_writer)
+                        app_url=(env.get("PUBLIC_URL") or "").strip() or None, overview_writer=overview_writer,
+                        decided=store.decided_candidates(root), follow=store.load_follow(root))
     if mail is None:
         return {"status": "nothing_pending"}
     if dry_run:

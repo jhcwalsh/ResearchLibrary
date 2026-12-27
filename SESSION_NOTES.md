@@ -18,6 +18,7 @@
 - Build: task 3, `inbox.inbox_view` gives every card its interest and splits the shown cards into `top`, `middle_groups` and `low_groups`, with a tier filter.
 - Build: task 4, the Inbox page in `app.py`: Top picks first, the low tier in a closed expander, a Tier filter, reasons on each card, dismiss-all marked as bulk. Seen in Chrome on a local copy of the Mini's inbox (6 top picks, 24 folded, filter works); no button pressed.
 - Build: fix to task 4: the page's cached history of decisions was keyed on an underscore argument, which Streamlit ignores, so it would never have refreshed; renamed, with `tests/test_app_cache.py`.
+- Build: task 5, the Saturday email (`weekly.build_weekly`): Top picks (up to 30) with reasons, Worth a look by topic, Less likely as counts; new subject line. Read from a copy of the Mini's inbox: 11 top picks of 55, about 19 KB of HTML against 257 KB.
 
 **Why**
 - James said 100 a week is too many and asked for rules drafted from his history. Four rules

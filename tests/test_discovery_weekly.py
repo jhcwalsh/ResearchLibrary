@@ -46,23 +46,50 @@ def test_nothing_pending_builds_no_email():
     assert weekly.build_weekly([], {}, TODAY) is None
 
 
-def test_email_counts_recommended_expiring_and_the_rest():
-    cands = [_c("k1", "2026-11-26", rec="keep", topic="PE"), _c("k2", "2026-11-16", rec="keep"),
-             _c("m1", "2026-11-25"), _c("m2", "2026-11-24", topic="PE"),
-             _c("mid", "2026-11-21", topic="PE"),
-             _c("old", "2026-11-18", title="Old One"), _c("older", "2026-11-14", title="Older One")]
+def test_email_sorts_papers_into_top_picks_worth_a_look_and_less_likely():
+    cands = [_c("t1", "2026-11-26", rec="keep", topic="PE", venue="The Journal of Portfolio Management"),
+             _c("t2", "2026-11-16", rec="keep", venue="The Journal of Portfolio Management"),
+             _c("w1", "2026-11-25", rec="keep"), _c("w2", "2026-11-18", rec="keep", topic="PE", title="Old One"),
+             _c("l1", "2026-11-24", topic="PE"), _c("l2", "2026-11-21", topic="PE"), _c("l3", "2026-11-14")]
     mail = weekly.build_weekly(cands, {}, TODAY)
-    assert mail["subject"] == "Research Library: 7 papers waiting, 2 recommended"
+    assert mail["subject"] == "Research Library: 2 top picks, 7 waiting" and mail["pending"] == 7
     text = mail["text"]
     assert "7 pending · 3 new this week · 3 expire before the next email" in text
-    keep_part, rest = text.split("Expiring before next Saturday")
-    assert keep_part.index("Paper k1") < keep_part.index("Paper k2")
-    assert "https://example.org/k1" in keep_part and "Summary of k1." in keep_part and "2 days left" in keep_part
-    expiring, everything_else = rest.split("Everything else")
-    assert "Old One" in expiring and "Older One" in expiring and "Paper k2" not in expiring
-    # m1 and m2 arrived this week, so they are named under "New this week", not counted here
-    assert "PE: 1" in everything_else and "Risk:" not in everything_else
+    top, rest = text.split("Worth a look")
+    assert "Top picks" in top and top.index("Paper t1") < top.index("Paper t2")
+    assert "https://example.org/t1" in top and "Summary of t1." in top and "2 days left" in top
+    assert "Haiku: keep · The Journal of Portfolio Management" in top
+    worth, less = rest.split("Less likely")
+    assert "Paper w1" in worth and "Old One" in worth and "4 days left" in worth and "https://example.org/w1" in worth
+    assert "- PE: 2" in less and "- Risk: 1" in less
+    for low in ("Paper l1", "Paper l2", "Paper l3"):
+        assert low not in text, "a less likely paper is counted, not listed"
+    for shown in ("Paper t1", "Paper t2", "Paper w1", "Old One"):
+        assert text.count(shown) == 1, "each listed paper appears once"
     assert "http://localhost:8501" in text
+    for heading in ("Top picks", "Worth a look", "Less likely"):
+        assert heading in mail["html"]
+    for gone in ("Recommended to keep", "New this week", "Expiring before next Saturday", "Everything else"):
+        assert gone not in text and gone not in mail["html"]
+
+
+def test_subject_counts_the_top_picks_or_says_there_are_none():
+    one = weekly.build_weekly([_c("t", "2026-11-26", rec="keep", venue="The Journal of Portfolio Management"), _c("l", "2026-11-26")], {}, TODAY)
+    assert one["subject"] == "Research Library: 1 top pick, 2 waiting"
+    none = weekly.build_weekly([_c("w", "2026-11-26", rec="keep"), _c("l", "2026-11-26")], {}, TODAY)
+    assert none["subject"] == "Research Library: 2 waiting, no top picks"
+    assert "Top picks" not in none["text"] and "Top picks" not in none["html"]
+    only_low = weekly.build_weekly([_c("l", "2026-11-26")], {}, TODAY)
+    assert "Worth a look" not in only_low["text"] and "- Risk: 1" in only_low["text"]
+
+
+def test_the_history_of_decisions_moves_a_paper_between_tiers():
+    decided = ([{"vector": [1, 0], "kept": True, "bulk": False, "decided": "2026-11-01"}] * 12
+               + [{"vector": [0, 1], "kept": False, "bulk": False, "decided": "2026-11-01"}] * 12)
+    cands = [_c("near", "2026-11-26", rec="keep", vector=[1, 0]), _c("far", "2026-11-26", rec="keep", vector=[0, 1])]
+    text = weekly.build_weekly(cands, {}, TODAY, decided=decided)["text"]
+    assert "Paper near" in text.split("Top picks")[1].split("Less likely")[0] and "Paper far" not in text
+    assert "like 10 of 10 similar papers you kept" in text
 
 
 def test_email_reports_last_weeks_activity_from_the_ledger():
@@ -87,10 +114,12 @@ def test_html_part_escapes_paper_text_and_links_the_title():
     assert '<a href="https://example.org/k"' in html_part
 
 
-def test_long_expiring_list_is_capped():
-    cands = [_c(f"p{i:02d}", "2026-11-15", title=f"Title {i:02d}") for i in range(20)]
-    text = weekly.build_weekly(cands, {}, TODAY)["text"]
-    assert text.count("Title ") == 15 and "and 5 more" in text
+def test_a_long_list_of_top_picks_is_capped():
+    cands = [_c(f"p{i:02d}", "2026-11-25", rec="keep", title=f"Title {i:02d}", venue="The Journal of Portfolio Management") for i in range(35)]
+    mail = weekly.build_weekly(cands, {}, TODAY)
+    assert mail["text"].count("Title ") == 30 and "and 5 more in the Inbox" in mail["text"]
+    assert mail["html"].count("Title ") == 30 and "and 5 more in the Inbox" in mail["html"]
+    assert mail["subject"] == "Research Library: 35 top picks, 35 waiting"
 
 
 def test_send_weekly_sends_one_email_through_gmail(tmp_path):
@@ -101,7 +130,7 @@ def test_send_weekly_sends_one_email_through_gmail(tmp_path):
     (smtp, msg), = FakeSMTP.sent
     assert (smtp.host, smtp.port) == ("smtp.gmail.com", 465) and smtp.login_args == ("sender@example.org", "app-pw")
     assert msg["To"] == "reader@example.org" and msg["From"] == "sender@example.org"
-    assert msg["Subject"] == "Research Library: 1 paper waiting, 1 recommended"
+    assert msg["Subject"] == "Research Library: 1 waiting, no top picks"
     kinds = [part.get_content_type() for part in msg.iter_parts()]
     assert kinds == ["text/plain", "text/html"]
 
@@ -173,8 +202,9 @@ def test_app_password_pasted_with_spaces_of_any_kind_still_logs_in(tmp_path):
 
 
 def test_odd_paper_data_does_not_break_the_email():
-    cands = [_c("k", "2026-11-27", rec="keep", fit="0.5", url="javascript:alert(1)", summary=None),
-             _c("j", "2026-11-26", rec="keep", fit="n/a")]
+    cands = [_c("k", "2026-11-27", rec="keep", fit="0.5", url="javascript:alert(1)", summary=None, venue="The Journal of Portfolio Management"),
+             _c("j", "2026-11-26", rec="keep", fit="n/a", venue="The Journal of Portfolio Management"),
+             _c("v", "2026-11-26", rec=None, topic=None, venue=None, vector="not a vector", fit=None)]
     mail = weekly.build_weekly(cands, {}, TODAY)
     assert "fit 0.50" in mail["text"] and "n/a" not in mail["text"]
     assert "javascript" not in mail["html"] and "javascript" not in mail["text"]
@@ -190,26 +220,21 @@ def test_public_address_replaces_the_localhost_footer(tmp_path):
     assert "https://papers.example.org" in out["text"]
 
 
-def test_this_weeks_papers_are_listed_by_topic_with_a_one_line_summary_and_link():
-    cands = [_c("k1", "2026-11-26", rec="keep", topic="PE"),
-             _c("m1", "2026-11-25", summary="It tests U.S. momentum funds over forty years of data. Second sentence."),
-             _c("m2", "2026-11-24", topic="PE", title="Buyout <b>Fees</b>"),
-             _c("old", "2026-11-18", title="Old One")]
+def test_worth_a_look_lists_papers_by_topic_with_a_one_line_summary_and_link():
+    cands = [_c("t1", "2026-11-26", rec="keep", topic="PE", venue="The Journal of Portfolio Management"),
+             _c("m1", "2026-11-25", rec="keep", summary="It tests U.S. momentum funds over forty years of data. Second sentence."),
+             _c("m2", "2026-11-24", rec="keep", topic="PE", title="Buyout <b>Fees</b>"),
+             _c("old", "2026-11-18", rec="keep", title="Old One")]
     mail = weekly.build_weekly(cands, {}, TODAY)
-    section = mail["text"].split("New this week")[1].split("Expiring before next Saturday")[0]
+    section = mail["text"].split("Worth a look")[1].split("Last week:")[0]
     assert section.index("PE") < section.index("Buyout Fees") < section.index("Risk") < section.index("Paper m1")
     assert "It tests U.S. momentum funds over forty years of data." in section and "Second sentence" not in section
     assert "https://example.org/m1" in section and "https://example.org/m2" in section
-    assert "Paper k1" not in section, "recommended papers are already listed in full above"
-    assert "Old One" not in section, "a paper from an earlier week is not this week's"
-    html_part = mail["html"].split("New this week")[1]
+    assert "Paper t1" not in section, "top picks are already listed in full above"
+    assert "Old One (Doe 2026 · fit 0.60 · 4 days left)" in section and "Paper m1 (Doe 2026 · fit 0.60)" in section
+    html_part = mail["html"].split("Worth a look")[1]
     assert '<a href="https://example.org/m2">Buyout Fees</a>' in html_part
-    assert "Everything else" not in mail["text"], "papers listed by name are not counted again"
-
-
-def test_a_week_with_no_new_papers_has_no_new_section():
-    mail = weekly.build_weekly([_c("old", "2026-11-18")], {}, TODAY)
-    assert "New this week" not in mail["text"] and "New this week" not in mail["html"]
+    assert "Less likely" not in mail["text"], "nothing is in the low tier here"
 
 
 def test_a_written_overview_of_the_weeks_papers_opens_the_email():
@@ -219,12 +244,12 @@ def test_a_written_overview_of_the_weeks_papers_opens_the_email():
         seen.extend(p["id"] for p in papers)
         return "Private equity fees dominate <this> week."
 
-    cands = [_c("k1", "2026-11-26", rec="keep", topic="PE"), _c("m1", "2026-11-25"), _c("old", "2026-11-18")]
+    cands = [_c("k1", "2026-11-26", rec="keep", topic="PE", venue="The Journal of Portfolio Management"), _c("m1", "2026-11-25"), _c("old", "2026-11-18")]
     mail = weekly.build_weekly(cands, {}, TODAY, overview_writer=writer)
     assert sorted(seen) == ["k1", "m1"], "only this week's arrivals are summarised"
     text = mail["text"]
     assert text.index("This week in brief") < text.index("Private equity fees dominate <this> week.") \
-        < text.index("Recommended to keep")
+        < text.index("Top picks")
     assert "Private equity fees dominate &lt;this&gt; week." in mail["html"]
 
 
@@ -233,7 +258,7 @@ def test_the_email_still_goes_when_the_overview_cannot_be_written():
         raise RuntimeError("model unavailable")
 
     for writer in (broken, lambda papers: None, None):
-        mail = weekly.build_weekly([_c("m1", "2026-11-25")], {}, TODAY, overview_writer=writer)
+        mail = weekly.build_weekly([_c("m1", "2026-11-25", rec="keep")], {}, TODAY, overview_writer=writer)
         assert "This week in brief" not in mail["text"] and "Paper m1" in mail["text"]
 
 
@@ -265,3 +290,14 @@ def test_send_weekly_passes_the_overview_writer_through(tmp_path):
     out = weekly.send_weekly(today=TODAY, dry_run=True, env=ENV, root=tmp_path,
                              overview_writer=lambda papers: "A quiet week.")
     assert "A quiet week." in out["text"]
+
+
+def test_send_weekly_scores_against_the_stored_decisions(tmp_path):
+    kept = [{"id": f"k{i}", "title": f"Kept {i}", "vector": [1, 0]} for i in range(12)]
+    gone = [{"id": f"g{i}", "title": f"Gone {i}", "vector": [0, 1]} for i in range(12)]
+    store.save_digest({"date": "2026-11-01", "candidates": kept + gone, "sent": []}, tmp_path)
+    store.save_ledger({c["id"]: {"status": "kept" if c in kept else "dismissed", "date": "2026-11-02T10:00:00+00:00",
+                                 "digest": "2026-11-01", "title": c["title"], "zotero_key": None} for c in kept + gone}, tmp_path)
+    _seed(tmp_path, [_c("near", "2026-11-27", rec="keep", vector=[1, 0])])
+    out = weekly.send_weekly(today=TODAY, dry_run=True, env=ENV, root=tmp_path)
+    assert out["subject"] == "Research Library: 1 top pick, 1 waiting" and "like 10 of 10 similar papers you kept" in out["text"]
