@@ -17,6 +17,7 @@
 - Build: task 2, `store.decided_candidates` (past decisions with their papers) and a `bulk` mark on dismiss-all (`store.set_status`, `keep.dismiss_candidates`).
 - Build: task 3, `inbox.inbox_view` gives every card its interest and splits the shown cards into `top`, `middle_groups` and `low_groups`, with a tier filter.
 - Build: task 4, the Inbox page in `app.py`: Top picks first, the low tier in a closed expander, a Tier filter, reasons on each card, dismiss-all marked as bulk. Seen in Chrome on a local copy of the Mini's inbox (6 top picks, 24 folded, filter works); no button pressed.
+- Build: fix to task 4: the page's cached history of decisions was keyed on an underscore argument, which Streamlit ignores, so it would never have refreshed; renamed, with `tests/test_app_cache.py`.
 
 **Why**
 - James said 100 a week is too many and asked for rules drafted from his history. Four rules

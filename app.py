@@ -146,8 +146,9 @@ def show_inbox_messages():
 
 
 @st.cache_data(show_spinner=False)
-def load_decided(_ledger_stamp: float) -> list[dict]:
-    """The papers already kept or dismissed, for the interest score; read again when the ledger changes."""
+def load_decided(mtime: float) -> list[dict]:
+    """The papers already kept or dismissed, for the interest score; read again when the ledger changes
+    (the argument is the ledger file's age, and is the cache key)."""
     return discovery_store.decided_candidates()
 
 
