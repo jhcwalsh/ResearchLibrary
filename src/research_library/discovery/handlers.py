@@ -25,7 +25,7 @@ def handle(name: str, arguments: dict) -> str | None:
         return moved
     arguments = arguments or {}
     if name == "get_new_papers":
-        return _get_new_papers(arguments.get("date"))
+        return _get_new_papers(arguments.get("date"), arguments.get("tier"))
     if name == "keep_new_papers":
         results = keep.keep_candidates(list(arguments.get("ids") or []), attach_pdf=bool(arguments.get("attach_pdf", True)))
         return cards.format_keep_results(results)
@@ -41,7 +41,7 @@ def handle(name: str, arguments: dict) -> str | None:
     return None
 
 
-def _get_new_papers(date: str | None) -> str:
+def _get_new_papers(date: str | None, tier: str | None = None) -> str:
     _index, papers = _index_and_papers()
     if date:
         digest = store.load_digest(date)
@@ -50,7 +50,8 @@ def _get_new_papers(date: str | None) -> str:
         return cards.format_digest(digest, papers)
     dates = store.digest_dates()
     latest = store.load_digest(dates[0]) if dates else None
-    return cards.format_inbox(store.pending_candidates(), latest, papers)
+    return cards.format_inbox(store.pending_candidates(), latest, papers, decided=store.decided_candidates(),
+                              follow=store.load_follow(), tier=tier if tier in ("top", "middle", "low", "all") else None)
 
 
 def _consider(reference: str) -> str:

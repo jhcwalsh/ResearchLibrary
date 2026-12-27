@@ -393,14 +393,22 @@ TOOLS: list[types.Tool] = [
         name="get_new_papers",
         description=(
             "The discovery inbox: new arXiv and SSRN papers the daily run found in the user's followed "
-            "topics and that are still awaiting a decision, grouped by topic. Each card has an id, a "
-            "summary (when the source carries an abstract), a fit score, the nearest papers the user "
-            "already owns, and a keep/maybe/skip recommendation. Pass a date (YYYY-MM-DD) to see one "
-            "day's digest as written. Present the cards faithfully and ask which to keep or dismiss."
+            "topics and that are still awaiting a decision. The papers the user is likeliest to keep "
+            "(top picks, judged from what they have kept and dismissed before) come first, then the "
+            "middle tier by topic; the less likely ones are only counted unless a tier is asked for. "
+            "Each card has an id, a summary (when the source carries an abstract), a fit score, an "
+            "interest line saying why it is ranked where it is, the nearest papers the user already "
+            "owns, and a keep/maybe/skip recommendation. Pass a date (YYYY-MM-DD) to see one day's "
+            "digest as written. Present the cards faithfully and ask which to keep or dismiss."
         ),
         inputSchema={
             "type": "object",
-            "properties": {"date": {"type": "string", "description": "A digest date, YYYY-MM-DD. Omit for the inbox."}},
+            "properties": {
+                "date": {"type": "string", "description": "A digest date, YYYY-MM-DD. Omit for the inbox."},
+                "tier": {"type": "string", "enum": ["top", "middle", "low", "all"],
+                         "description": "List one tier of the inbox in full, or all three. Omit for top picks "
+                                        "and the middle tier, with the less likely ones counted. Ignored with a date."},
+            },
         },
     ),
     types.Tool(

@@ -27,7 +27,9 @@ def test_format_candidate_and_inbox():
     assert "Summary: S" in card and "Nearest owned: Smith 2020" in card and "https://arxiv.org/abs/1" in card
     assert "No abstract on the SSRN feed (52 pages, 11 downloads)" in cards.format_candidate(s, PAPERS)
     text = cards.format_inbox([c, s], {"date": "2026-10-16", "stats": {"scored": 212}}, PAPERS)
-    assert text.startswith("Inbox: 2 pending papers") and "212 candidates scored" in text and text.index("## Big") < text.index("## Small")
+    assert text.startswith("Inbox: 2 pending papers (2 top picks, 0 worth a look, 0 less likely)") and "212 candidates scored" in text
+    assert text.index("## Top picks") < text.index("New A") and "Interest: top · Haiku: keep · arXiv q-fin.PM" in text
+    assert "Interest:" not in card, "a card on its own, as in a day's digest, is unchanged"
     assert "No pending papers" in cards.format_inbox([], {"date": "2026-10-16", "stats": {}}, PAPERS)
     assert "No digest has been written yet" in cards.format_inbox([], None, PAPERS)
 
@@ -63,6 +65,67 @@ async def test_inbox_keep_and_dismiss_through_handle_tool(disc, monkeypatch):
     assert kept == [([c["id"]], False)] and "kept" in out and "K" in out
     out = (await tools.handle_tool("dismiss_new_papers", {"ids": ["zzz"]}))[0].text
     assert "unknown" in out
+
+
+def _three_tiers():
+    top = _cand("Top One")                                                   # keep + arXiv q-fin.PM = 3
+    mid = _cand("Middle One", topic="Small", venue="SSRN")                    # keep = 2
+    low = _cand("Low One", topic="Small", venue="SSRN", recommendation="maybe")   # 0
+    return top, mid, low
+
+
+def test_inbox_leads_with_top_picks_and_counts_the_less_likely():
+    top, mid, low = _three_tiers()
+    text = cards.format_inbox([low, mid, top], {"date": "2026-10-16", "stats": {"scored": 9}}, PAPERS)
+    assert text.startswith("Inbox: 3 pending papers (1 top picks, 1 worth a look, 1 less likely)")
+    assert text.index("## Top picks") < text.index("Top One") < text.index("## Small") < text.index("Middle One")
+    assert "Low One" not in text and 'Less likely: 1 papers (Small: 1). Ask for tier="low" to list them.' in text
+    assert "Interest: middle · Haiku: keep" in text
+
+
+def test_inbox_can_list_one_tier_or_all_of_them():
+    top, mid, low = _three_tiers()
+    latest = {"date": "2026-10-16", "stats": {}}
+    only_low = cards.format_inbox([low, mid, top], latest, PAPERS, tier="low")
+    assert "Low One" in only_low and "Top One" not in only_low and "Middle One" not in only_low and "Ask for tier" not in only_low
+    only_top = cards.format_inbox([low, mid, top], latest, PAPERS, tier="top")
+    assert "Top One" in only_top and "Middle One" not in only_top and "Less likely" not in only_top
+    everything = cards.format_inbox([low, mid, top], latest, PAPERS, tier="all")
+    assert everything.index("Top One") < everything.index("Middle One") < everything.index("Low One")
+    assert "Nothing pending in that tier." in cards.format_inbox([mid], latest, PAPERS, tier="top")
+
+
+def test_inbox_uses_the_history_of_decisions():
+    decided = ([{"vector": [1, 0], "kept": True, "bulk": False, "decided": "x"}] * 12
+               + [{"vector": [0, 1], "kept": False, "bulk": False, "decided": "x"}] * 12)
+    mid = _cand("Middle One", venue="SSRN")           # vector [1, 0]: among the kept ones, so 2 + 2
+    text = cards.format_inbox([mid], {"date": "2026-10-16", "stats": {}}, PAPERS, decided=decided)
+    assert "(1 top picks, 0 worth a look, 0 less likely)" in text and "like 10 of 10 similar papers you kept" in text
+
+
+async def test_get_new_papers_takes_a_tier_and_ignores_a_bad_one(disc):
+    top, mid, low = _three_tiers()
+    d = {"date": "2026-10-16", "generated_at": "x", "window": {}, "stats": {"scored": 5}, "candidates": [top, mid, low], "sent": []}
+    store.save_digest(d, disc)
+    store.record_pending(d, disc)
+    default = (await tools.handle_tool("get_new_papers", {}))[0].text
+    assert "Low One" not in default and "Less likely: 1 papers" in default
+    assert (await tools.handle_tool("get_new_papers", {"tier": "bogus"}))[0].text == default
+    assert "Low One" in (await tools.handle_tool("get_new_papers", {"tier": "low"}))[0].text
+    assert "Low One" in (await tools.handle_tool("get_new_papers", {"date": "2026-10-16", "tier": "top"}))[0].text   # a digest is shown whole
+    schema = next(t for t in tools.TOOLS if t.name == "get_new_papers").inputSchema
+    assert schema["properties"]["tier"]["enum"] == ["top", "middle", "low", "all"]
+
+
+async def test_dismissing_all_from_desktop_is_marked_as_bulk(disc):
+    top, mid, low = _three_tiers()
+    d = {"date": "2026-10-16", "generated_at": "x", "window": {}, "stats": {}, "candidates": [top, mid, low], "sent": []}
+    store.save_digest(d, disc)
+    store.record_pending(d, disc)
+    await tools.handle_tool("dismiss_new_papers", {"ids": [top["id"]]})
+    await tools.handle_tool("dismiss_new_papers", {"all": True})
+    ledger = store.load_ledger(disc)
+    assert "bulk" not in ledger[top["id"]] and ledger[mid["id"]]["bulk"] is True and ledger[low["id"]]["bulk"] is True
 
 
 async def test_followed_topics_tools(disc):

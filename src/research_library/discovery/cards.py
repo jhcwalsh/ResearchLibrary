@@ -1,5 +1,8 @@
 """Plain-text cards for Claude Desktop: the inbox, a single candidate, keep results, followed topics."""
 from ..contents import short_cite
+from . import store, taste
+
+TIER_NAMES = {"top": "top picks", "middle": "worth a look", "low": "less likely"}
 
 
 def _nearest_names(cand: dict, papers_by_key: dict) -> list[str]:
@@ -17,6 +20,9 @@ def format_candidate(cand: dict, papers_by_key: dict, n: int | None = None) -> s
     if cand.get("recommendation"):
         facts.append(f"recommend: {cand['recommendation']}")
     lines.append(" · ".join(facts))
+    interest = cand.get("interest")
+    if interest:  # only the inbox scores its cards; a day's digest shows them as written
+        lines.append(" · ".join([f"Interest: {interest['tier']}"] + list(interest.get("reasons") or [])[:3]))
 
     extra = cand.get("extra") or {}
     reason = cand.get("reason") or ""
@@ -55,19 +61,44 @@ def _sections(cands: list[dict], papers_by_key: dict) -> str:
     return "\n\n".join(parts)
 
 
-def format_inbox(cands: list[dict], latest: dict | None, papers_by_key: dict) -> str:
-    """Everything pending, newest digest first, grouped by topic."""
+def format_inbox(cands: list[dict], latest: dict | None, papers_by_key: dict, decided: list[dict] | None = None,
+                 follow: dict | None = None, tier: str | None = None) -> str:
+    """Everything pending, likeliest keeps first: top picks, the middle by topic, the rest counted.
+
+    `tier` ("top", "middle", "low" or "all") lists that tier in full instead. `decided` is the
+    papers already kept or dismissed, which the interest score learns from.
+    """
     if not cands:
         if latest is None:
             return "No digest has been written yet. Run `research-admin discover` to make one."
         return ("No pending papers. The daily run writes a digest each morning; "
                 "run `research-admin discover` to make one now.")
-    header = f"Inbox: {len(cands)} pending papers"
+    ranked = taste.rank(cands, decided or [], store.DEFAULTS if follow is None else follow)
+    by_tier = {t: [c for c in ranked if c["interest"]["tier"] == t] for t in taste.TIERS}
+    counts = ", ".join(f"{len(by_tier[t])} {TIER_NAMES[t]}" for t in taste.TIERS)
+    header = f"Inbox: {len(cands)} pending papers ({counts})"
     if latest:
         scored = (latest.get("stats") or {}).get("scored", 0)
         header += f" · latest digest {latest.get('date')}, {scored} candidates scored"
     hint = "Say which ids to keep or dismiss."
-    return f"{header}\n{hint}\n\n{_sections(cands, papers_by_key)}"
+
+    wanted = taste.TIERS if tier == "all" else ((tier,) if tier in taste.TIERS else ("top", "middle"))
+    parts = []
+    if "top" in wanted and by_tier["top"]:
+        parts.append("## Top picks\n\n" + "\n\n".join(format_candidate(c, papers_by_key) for c in by_tier["top"]))
+    if "middle" in wanted and by_tier["middle"]:
+        parts.append(_sections(by_tier["middle"], papers_by_key))
+    if "low" in wanted and by_tier["low"]:
+        parts.append("# Less likely\n\n" + _sections(by_tier["low"], papers_by_key))
+    elif tier not in taste.TIERS and tier != "all" and by_tier["low"]:
+        per_topic: dict[str, int] = {}
+        for c in by_tier["low"]:
+            per_topic[c.get("topic") or "Unsorted"] = per_topic.get(c.get("topic") or "Unsorted", 0) + 1
+        spread = ", ".join(f"{t}: {n}" for t, n in sorted(per_topic.items()))
+        parts.append(f'Less likely: {len(by_tier["low"])} papers ({spread}). Ask for tier="low" to list them.')
+    if not parts:
+        parts.append("Nothing pending in that tier.")
+    return f"{header}\n{hint}\n\n" + "\n\n".join(parts)
 
 
 def format_digest(digest: dict, papers_by_key: dict) -> str:
