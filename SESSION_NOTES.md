@@ -1,5 +1,36 @@
 ﻿# Session notes
 
+## 2026-12-26: Weekly email moved to me.com; design for inbox top picks
+
+**Done**
+- The Saturday email was sent every week but never reached the walsh.nu mailbox: it is in
+  Gmail's Sent folder with no bounce, so that mail server takes it and drops or hides it.
+  Resent this week's by hand to the me.com address, which arrived, then changed `DIGEST_TO`
+  in the Mini's `.env` and restarted the container. Old `.env` saved on the Mini as
+  `~/papers.env.before-digest-to-20261226` (holds secrets; delete once happy).
+- Counted the nightly log by week: about 1,000 new papers a week fetched, 95 to 100 shown,
+  and last week 95 expired unread.
+- Tested rules against the 227 keep or dismiss decisions on the Mini (analysis scripts are in
+  the session scratchpad, not the repo). Wrote the design:
+  `docs/superpowers/specs/2026-12-26-inbox-top-picks-design.md`. Nothing built yet.
+
+**Why**
+- James said 100 a week is too many and asked for rules drafted from his history. Four rules
+  (like what he has kept, Haiku's verdict, source, topic lean) sort papers into top, middle
+  and low: he kept 64%, 37% and 12% of them, against 33% overall.
+
+**Broken / unsure**
+- Design awaits James's approval. The source and topic rules and the cut-offs were chosen
+  after seeing all the data, so they will do somewhat worse on new papers.
+- 102 of 135 dismissals came in one 12-minute sitting, probably "Dismiss everything shown".
+- A code review found that a failed source logs the full request address, including the
+  contact email, and a failed night pushes the log tail to ntfy. Not fixed.
+- An "AI Digest" email from another app bounced on 6 Dec: addressed to `wealsh.nu`, a typo.
+
+**Next**
+- On approval, write the build plan for top picks.
+- Strip the request address from the "source failed" log line.
+
 ## 2026-12-24: OpenAlex gets one retry; the run says what each duplicate check caught
 
 **Done**
@@ -367,35 +398,12 @@
 - The Desktop server reads this PC's `.cache`; the nightly job runs on the Mini, so the PC's
   PDF text store only grows when `research-admin fulltext` is run here.
 
-## 2026-12-03: Search inside the PDFs
-
-**Done**
-- PDF filter (42d9bf9) pushed and deployed; `research-admin pdfs` run on the Mini (602 PDFs).
-- New `fulltext.py`: reads each paper's text from Zotero's full-text index, cuts off the
-  reference list, drops tables and garbled passages, cuts the rest into ~3,000-character
-  passages and embeds them. Store: `.cache/fulltext.npz` (vectors) and
-  `.cache/fulltext_chunks.json` (passages). A build only reads papers not yet stored.
-- `research-admin fulltext [--limit N]`; `nightly` runs it after `pdfs` (not on `--dry-run`).
-- `library_search(..., fulltext=)`: a paper is scored on its best passage when that beats its
-  abstract, and the result carries the passage's best sentence. Search & Ask has a "Search
-  inside the PDFs" checkbox (on by default once the store exists) and shows the passage.
-- Local build: 540 papers, 9,991 passages, about $1 of Voyage calls, 30 minutes. Seen in
-  Chrome on a local copy. 317 tests pass.
-
-**Why**: reference lists made every paper citing a famous title match it, and tables matched
-at random, so both are left out. Zotero's index saves downloading and parsing PDFs.
-
-**Broken / unsure**
-- While adding the nightly step, a nightly test that did not stub it started a real build
-  from pytest (about 50 papers embedded before I stopped it). The test now stubs both steps.
-- Ranking with passages was checked by eye on five queries, not measured.
-- 7 PDFs have no text in Zotero's index; an appendix after the references is not searched.
-
-**Next**
-- Deploy, then copy the two store files to the Mini (or pay about $1 to rebuild there).
-
 ## History
 
+- 2026-12-03: Search inside the PDFs: `fulltext.py` reads each paper's text from Zotero's
+  full-text index, drops reference lists and tables, and embeds ~3,000-character passages
+  (`.cache/fulltext.npz`, `fulltext_chunks.json`). `research-admin fulltext`; `nightly` runs
+  it. A nightly test once started a real build from pytest; it now stubs both steps.
 - 2026-11-30: "Only papers with a PDF" filter on search: `pdfs.py` writes
   `.cache/pdf_keys.json` from one paged Zotero call, `research-admin pdfs` builds it and
   `nightly` refreshes it, so it stays current without an index rebuild.
