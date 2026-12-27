@@ -20,7 +20,8 @@
   and low: he kept 64%, 37% and 12% of them, against 33% overall.
 
 **Broken / unsure**
-- Design awaits James's approval. The source and topic rules and the cut-offs were chosen
+- Design approved by James on 26 Dec; build plan written at
+  `docs/superpowers/plans/2026-12-26-inbox-top-picks.md` (seven tasks). Not started. The source and topic rules and the cut-offs were chosen
   after seeing all the data, so they will do somewhat worse on new papers.
 - 102 of 135 dismissals came in one 12-minute sitting, probably "Dismiss everything shown".
 - A code review found that a failed source logs the full request address, including the
@@ -28,7 +29,7 @@
 - An "AI Digest" email from another app bounced on 6 Dec: addressed to `wealsh.nu`, a typo.
 
 **Next**
-- On approval, write the build plan for top picks.
+- Build top picks from the plan once James has read it and picked how to run it.
 - Strip the request address from the "source failed" log line.
 
 ## 2026-12-24: OpenAlex gets one retry; the run says what each duplicate check caught
