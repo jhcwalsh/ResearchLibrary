@@ -15,6 +15,7 @@
   `docs/superpowers/specs/2026-12-26-inbox-top-picks-design.md`. Nothing built yet.
 - Build: task 1 of 7, the interest score (`discovery/taste.py`, `lean_up`/`lean_down` in `store.DEFAULTS`, `tests/test_discovery_taste.py`).
 - Build: task 2, `store.decided_candidates` (past decisions with their papers) and a `bulk` mark on dismiss-all (`store.set_status`, `keep.dismiss_candidates`).
+- Build: task 3, `inbox.inbox_view` gives every card its interest and splits the shown cards into `top`, `middle_groups` and `low_groups`, with a tier filter.
 
 **Why**
 - James said 100 a week is too many and asked for rules drafted from his history. Four rules

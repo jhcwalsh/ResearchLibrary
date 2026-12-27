@@ -8,10 +8,11 @@ import html
 import re
 from datetime import date, datetime
 
+from . import store, taste
 from .run import EXPIRE_DAYS
 
 __all__ = ["EXPIRE_DAYS", "RECS", "archive_view", "clean_title", "consider", "days_left", "first_nonempty", "fit_of", "inbox_view", "keep_message", "rec_of",
-           "safe_url", "selection_key", "status_caption"]
+           "safe_url", "selection_key", "status_caption", "tier_of"]
 
 RECS = ["keep", "maybe", "skip", "none"]
 
@@ -58,32 +59,50 @@ def selection_key(ids: list[str]) -> str:
     return hashlib.sha1(",".join(sorted(ids)).encode("utf-8")).hexdigest()[:10]
 
 
-def inbox_view(cands: list[dict], today: date, recs: set[str] | None = None, topic: str | None = None) -> dict:
-    """Counts for the whole inbox, plus the filtered cards grouped by topic.
-
-    Groups run newest paper first; inside a group, newest digest then best fit.
-    """
-    # A paper sent in again after the run listed it appears twice; the later copy is the newer one.
-    unique = {c["id"]: c for c in cands}
-    cards = [{**c, "days_left": days_left(c["digest"], today)} for c in unique.values()]
-    shown = [c for c in cards
-             if (recs is None or rec_of(c) in recs) and (topic is None or _topic_of(c) == topic)]
-
+def _by_topic(cards: list[dict]) -> list[tuple[str, list[dict]]]:
+    """Groups run newest paper first; inside a group, newest digest then best fit."""
     by_topic: dict[str, list[dict]] = {}
-    for c in shown:
+    for c in cards:
         by_topic.setdefault(_topic_of(c), []).append(c)
     for items in by_topic.values():
         items.sort(key=lambda c: fit_of(c) or 0, reverse=True)
         items.sort(key=lambda c: c["digest"], reverse=True)
     names = sorted(by_topic)
     names.sort(key=lambda t: by_topic[t][0]["digest"], reverse=True)
+    return [(t, by_topic[t]) for t in names]
+
+
+def tier_of(cand: dict) -> str:
+    return (cand.get("interest") or {}).get("tier") or "middle"
+
+
+def inbox_view(cands: list[dict], today: date, recs: set[str] | None = None, topic: str | None = None,
+               tiers: set[str] | None = None, decided: list[dict] | None = None, follow: dict | None = None) -> dict:
+    """Counts for the whole inbox, plus the filtered cards grouped by topic and sorted into tiers.
+
+    Every card carries `interest` (points, tier, reasons) from `taste`, worked out against
+    `decided`, the papers James has already kept or dismissed. `groups` is every shown card;
+    `top`, `middle_groups` and `low_groups` are the same cards split by tier, so each shown
+    card is in exactly one of the three.
+    """
+    # A paper sent in again after the run listed it appears twice; the later copy is the newer one.
+    unique = {c["id"]: c for c in cands}
+    cards = [{**c, "days_left": days_left(c["digest"], today)} for c in unique.values()]
+    cards = taste.rank(cards, decided or [], store.DEFAULTS if follow is None else follow)   # best first
+    shown = [c for c in cards
+             if (recs is None or rec_of(c) in recs) and (topic is None or _topic_of(c) == topic)
+             and (tiers is None or tier_of(c) in tiers)]
 
     return {
         "total": len(cards),
         "expiring": sum(1 for c in cards if c["days_left"] == 0),
         "topics": sorted({_topic_of(c) for c in cards}),
-        "groups": [(t, by_topic[t]) for t in names],
+        "groups": _by_topic(shown),
         "shown": len(shown),
+        "top": [c for c in shown if tier_of(c) == "top"],
+        "middle_groups": _by_topic([c for c in shown if tier_of(c) == "middle"]),
+        "low_groups": _by_topic([c for c in shown if tier_of(c) == "low"]),
+        "tier_counts": {t: sum(1 for c in cards if tier_of(c) == t) for t in taste.TIERS},
     }
 
 

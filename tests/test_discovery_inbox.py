@@ -48,7 +48,8 @@ def test_view_handles_missing_topic_fit_and_odd_recommendation():
              _c("y", "2026-11-27", rec="definitely")]
     v = inbox.inbox_view(cands, TODAY, recs={"none"})
     assert v["shown"] == 2 and "Unsorted" in v["topics"]
-    assert inbox.inbox_view([], TODAY) == {"total": 0, "expiring": 0, "topics": [], "groups": [], "shown": 0}
+    assert inbox.inbox_view([], TODAY) == {"total": 0, "expiring": 0, "topics": [], "groups": [], "shown": 0, "top": [],
+                                           "middle_groups": [], "low_groups": [], "tier_counts": {"top": 0, "middle": 0, "low": 0}}
 
 
 def test_keep_message_levels_and_wording():
@@ -172,3 +173,49 @@ def test_archive_dates_a_decision_by_the_local_day_not_the_utc_one():
     assert inbox.archive_view(digest, ledger, TODAY, tz=timezone.utc)["cards"][0]["decided_on"] == "2026-11-29"
     ledger["a"]["date"] = "not a date"
     assert inbox.archive_view(digest, ledger, TODAY, tz=pacific)["cards"][0]["decided_on"] == ""
+
+
+# ── Tiers ────────────────────────────────────────────────────────────────────
+
+TIER_DAY = date(2026, 12, 20)
+TIER_CARDS = [
+    {"id": "A", "title": "Top one", "topic": "Risk", "digest": "2026-12-19", "fit": 0.6, "recommendation": "keep",
+     "venue": "The Journal of Portfolio Management"},
+    {"id": "B", "title": "Middle one", "topic": "PE", "digest": "2026-12-18", "fit": 0.6, "recommendation": "keep"},
+    {"id": "C", "title": "Low one", "topic": "Risk", "digest": "2026-12-17", "fit": 0.6},
+]
+
+
+def test_inbox_view_sorts_cards_into_tiers_and_loses_none():
+    view = inbox.inbox_view(TIER_CARDS, TIER_DAY)
+    assert [c["id"] for c in view["top"]] == ["A"]
+    assert [c["id"] for _t, g in view["middle_groups"] for c in g] == ["B"]
+    assert [c["id"] for _t, g in view["low_groups"] for c in g] == ["C"]
+    assert view["tier_counts"] == {"top": 1, "middle": 1, "low": 1}
+    assert sorted(c["id"] for _t, g in view["groups"] for c in g) == ["A", "B", "C"] and view["shown"] == 3
+    assert view["top"][0]["interest"]["reasons"][0] == "Haiku: keep" and view["top"][0]["days_left"] == 13
+
+
+def test_inbox_view_tier_filter_narrows_what_is_shown_but_not_the_counts():
+    view = inbox.inbox_view(TIER_CARDS, TIER_DAY, tiers={"low"})
+    assert view["top"] == [] and view["middle_groups"] == [] and view["shown"] == 1 and view["tier_counts"]["top"] == 1
+    assert [c["id"] for _t, g in view["groups"] for c in g] == ["C"]
+
+
+def test_inbox_view_with_no_top_picks_has_an_empty_top_list():
+    view = inbox.inbox_view(TIER_CARDS[1:], TIER_DAY)
+    assert view["top"] == [] and view["tier_counts"] == {"top": 0, "middle": 1, "low": 1}
+
+
+def test_inbox_view_orders_top_picks_best_first():
+    more = TIER_CARDS + [{"id": "D", "title": "Better", "topic": "Private Equity", "digest": "2026-12-10", "fit": 0.5,
+                          "recommendation": "keep", "venue": "The Journal of Investing"}]
+    assert [c["id"] for c in inbox.inbox_view(more, TIER_DAY)["top"]] == ["D", "A"]
+
+
+def test_inbox_view_uses_the_history_it_is_given():
+    decided = ([{"vector": [1, 0], "kept": True, "bulk": False, "decided": "2026-12-01"}] * 12
+               + [{"vector": [0, 1], "kept": False, "bulk": False, "decided": "2026-12-01"}] * 12)
+    bare = [{"id": "V", "title": "Bare", "topic": "T", "digest": "2026-12-19", "vector": [1, 0]}]
+    assert inbox.inbox_view(bare, TIER_DAY)["tier_counts"] == {"top": 0, "middle": 0, "low": 1}
+    assert inbox.inbox_view(bare, TIER_DAY, decided=decided)["tier_counts"] == {"top": 0, "middle": 1, "low": 0}
