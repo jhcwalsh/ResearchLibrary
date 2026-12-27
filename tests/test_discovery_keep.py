@@ -223,3 +223,15 @@ def test_keep_of_a_new_item_bumps_total_fetched_so_refresh_sees_no_change(tmp_pa
     assert json.loads(idx.read_text(encoding="utf-8"))["total_fetched"] == 11
     assert keep.append_to_index(paper, "Risk", idx) == "exists"
     assert json.loads(idx.read_text(encoding="utf-8"))["total_fetched"] == 11
+
+
+def test_dismissing_everything_is_marked_as_bulk_and_one_by_one_is_not(tmp_path):
+    root = tmp_path / "disc"
+    a, b, c = _cand("A", arxiv_id="1", doi=""), _cand("B", arxiv_id="2", doi=""), _cand("C", arxiv_id="3", doi="")
+    _digest(root, [a, b, c])
+    keep.dismiss_candidates([a["id"]], root=root)
+    keep.dismiss_candidates([b["id"]], root=root, bulk=True)
+    keep.dismiss_candidates(all_pending=True, root=root)
+    ledger = store.load_ledger(root)
+    assert all(ledger[x["id"]]["status"] == "dismissed" for x in (a, b, c))
+    assert "bulk" not in ledger[a["id"]] and ledger[b["id"]]["bulk"] is True and ledger[c["id"]]["bulk"] is True

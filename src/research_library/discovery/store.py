@@ -131,11 +131,17 @@ def save_ledger(ledger: dict, root: Path | None = None) -> None:
 
 
 def set_status(cand_id: str, status: str, root: Path | None = None, zotero_key: str | None = None,
-               digest: str | None = None) -> None:
+               digest: str | None = None, bulk: bool = False) -> None:
+    """Record a decision. `bulk` marks one made by dismissing a whole list at once, which says
+    less about the paper than a single dismissal (the interest score counts it at half weight)."""
     ledger = load_ledger(root)
     entry = ledger.setdefault(cand_id, {"title": "", "digest": None, "zotero_key": None})
     entry["status"] = status
     entry["date"] = _now()
+    if bulk:
+        entry["bulk"] = True
+    else:
+        entry.pop("bulk", None)
     if zotero_key:
         entry["zotero_key"] = zotero_key
     if digest:
@@ -211,6 +217,29 @@ def pending_candidates(root: Path | None = None) -> list[dict]:
         digest = load_digest(date_str, root) or {}
         out.extend(c for c in _candidates_in(digest)
                    if c["id"] in pending and pending[c["id"]].get("digest") == date_str)
+    return out
+
+
+def decided_candidates(root: Path | None = None) -> list[dict]:
+    """The papers James has kept or dismissed, oldest decision first, for the interest score.
+
+    Each is its digest entry plus `kept`, `bulk` and `decided` (when). A decision whose digest
+    is gone, no longer lists it, or holds no vector for it is left out.
+    """
+    by_digest: dict[str, list[tuple[str, dict]]] = {}
+    for cid, entry in load_ledger(root).items():
+        if entry.get("status") in ("kept", "dismissed") and entry.get("digest"):
+            by_digest.setdefault(entry["digest"], []).append((cid, entry))
+    out = []
+    for date_str, entries in by_digest.items():
+        digest = load_digest(date_str, root) or {}
+        listed = {c.get("id"): c for c in list(digest.get("candidates") or []) + list(digest.get("sent") or [])}
+        for cid, entry in entries:
+            cand = listed.get(cid)
+            if cand and cand.get("vector"):
+                out.append({**cand, "digest": date_str, "kept": entry["status"] == "kept",
+                            "bulk": bool(entry.get("bulk")), "decided": entry.get("date") or ""})
+    out.sort(key=lambda c: c["decided"])
     return out
 
 

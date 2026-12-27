@@ -175,7 +175,10 @@ def keep_candidates(ids: list[str], attach_pdf: bool = True, root: Path | None =
 
 # ── Dismiss ───────────────────────────────────────────────────────────────────
 
-def dismiss_candidates(ids: list[str] | None = None, all_pending: bool = False, root: Path | None = None) -> list[dict]:
+def dismiss_candidates(ids: list[str] | None = None, all_pending: bool = False, root: Path | None = None,
+                       bulk: bool | None = None) -> list[dict]:
+    """Mark papers as not wanted. `bulk` says the whole list went at once (the default for `all_pending`)."""
+    bulk = all_pending if bulk is None else bulk
     if all_pending:
         ids = [c["id"] for c in store.pending_candidates(root)]
     results = []
@@ -186,7 +189,7 @@ def dismiss_candidates(ids: list[str] | None = None, all_pending: bool = False, 
         elif entry.get("status") != "pending":
             results.append({"id": cid, "title": entry.get("title", ""), "status": "not_pending"})
         else:
-            store.set_status(cid, "dismissed", root)
+            store.set_status(cid, "dismissed", root, bulk=bulk)
             results.append({"id": cid, "title": entry.get("title", ""), "status": "dismissed"})
     return results
 

@@ -131,3 +131,31 @@ def test_a_failed_write_leaves_the_old_file_and_no_litter(tmp_path, monkeypatch)
         pass
     assert target.read_text(encoding="utf-8") == "old"
     assert [p.name for p in tmp_path.iterdir()] == ["seen.json"]
+
+
+def test_decided_candidates_joins_the_ledger_to_the_digests(tmp_path):
+    store.save_digest({"date": "2026-12-01", "candidates": [
+        {"id": "k", "title": "Kept", "vector": [1, 0]}, {"id": "d", "title": "Gone", "vector": [0, 1]},
+        {"id": "p", "title": "Pending", "vector": [1, 1]}, {"id": "n", "title": "No vector", "vector": []}],
+        "sent": [{"id": "s", "title": "Sent in", "vector": [1, 0]}]}, tmp_path)
+    store.save_ledger({
+        "k": {"status": "kept", "date": "2026-12-03T10:00:00+00:00", "digest": "2026-12-01", "title": "Kept"},
+        "d": {"status": "dismissed", "date": "2026-12-02T10:00:00+00:00", "digest": "2026-12-01", "title": "Gone", "bulk": True},
+        "s": {"status": "dismissed", "date": "2026-12-04T10:00:00+00:00", "digest": "2026-12-01", "title": "Sent in"},
+        "p": {"status": "pending", "date": "2026-12-01T10:00:00+00:00", "digest": "2026-12-01", "title": "Pending"},
+        "n": {"status": "kept", "date": "2026-12-05T10:00:00+00:00", "digest": "2026-12-01", "title": "No vector"},
+        "x": {"status": "expired", "date": "2026-12-06T10:00:00+00:00", "digest": "2026-12-01", "title": "Expired"},
+        "lost": {"status": "kept", "date": "2026-12-07T10:00:00+00:00", "digest": "2026-11-01", "title": "Digest gone"},
+        "gone": {"status": "kept", "date": "2026-12-08T10:00:00+00:00", "digest": "2026-12-01", "title": "Not listed"},
+        "none": {"status": "kept", "date": "2026-12-09T10:00:00+00:00", "digest": None, "title": "No digest"}}, tmp_path)
+    out = store.decided_candidates(tmp_path)
+    assert [(c["id"], c["kept"], c["bulk"]) for c in out] == [("d", False, True), ("k", True, False), ("s", False, False)]
+    assert out[0]["decided"] == "2026-12-02T10:00:00+00:00" and out[1]["title"] == "Kept"
+    assert store.decided_candidates(tmp_path / "nowhere") == []
+
+
+def test_set_status_records_and_clears_the_bulk_mark(tmp_path):
+    store.set_status("a", "dismissed", tmp_path, bulk=True)
+    assert store.load_ledger(tmp_path)["a"]["bulk"] is True
+    store.set_status("a", "kept", tmp_path)
+    assert "bulk" not in store.load_ledger(tmp_path)["a"]
