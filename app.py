@@ -145,12 +145,24 @@ def show_inbox_messages():
         getattr(st, level)(md_safe(text))
 
 
+@st.cache_data(show_spinner=False)
+def load_decided(_ledger_stamp: float) -> list[dict]:
+    """The papers already kept or dismissed, for the interest score; read again when the ledger changes."""
+    return discovery_store.decided_candidates()
+
+
+def ledger_stamp() -> float:
+    path = discovery_store.DISCOVERY_DIR / "seen.json"
+    return path.stat().st_mtime if path.exists() else 0.0
+
+
 def render_inbox_card(cand: dict, papers_by_key: dict, status: str = "pending", key_prefix: str = "inbox"):
     """One discovered paper: what the Claude Desktop card shows, plus Keep and Dismiss while it is pending."""
     with st.container(border=True):
         title = md_safe(inbox.clean_title(cand.get("title")) or "Untitled").replace("[", "(").replace("]", ")")
         url = inbox.safe_url(cand.get("url"))
-        st.markdown(f"**[{title}]({url})**" if url else f"**{title}**")
+        star = "★ " if status == "pending" and inbox.tier_of(cand) == "top" and cand.get("interest") else ""
+        st.markdown(f"{star}**[{title}]({url})**" if url else f"{star}**{title}**")
 
         facts = [short_cite(cand), cand.get("venue") or cand.get("source", ""), cand.get("published", "")]
         if inbox.fit_of(cand) is not None:
@@ -161,6 +173,9 @@ def render_inbox_card(cand: dict, papers_by_key: dict, status: str = "pending", 
         if status == "pending":
             facts.append("expires at the next run" if left == 0 else f"{left} day{'s' if left != 1 else ''} left")
         st.caption(md_safe(" · ".join(f for f in facts if f)))
+        why = ((cand.get("interest") or {}).get("reasons") or [])[:3]
+        if why and status == "pending":
+            st.caption(md_safe(" · ".join(why)))
 
         reason = cand.get("reason") or ""
         if cand.get("summary"):
@@ -360,11 +375,16 @@ elif mode == "Inbox":
         st.info(f"Nothing pending. The latest digest is from {dates[0]}." if dates
                 else "No digest has been written yet. Run `research-admin discover` to make one.")
     else:
-        rec_col, topic_col = st.columns(2)
+        decided = load_decided(ledger_stamp())
+        follow = discovery_store.load_follow()
+        rec_col, topic_col, tier_col = st.columns(3)
         recs = rec_col.multiselect("Recommendation", inbox.RECS, default=inbox.RECS)
-        totals = inbox.inbox_view(pending, _date.today())
+        totals = inbox.inbox_view(pending, _date.today(), decided=decided, follow=follow)
         topic = topic_col.selectbox("Topic", ["All"] + totals["topics"])
-        view = inbox.inbox_view(pending, _date.today(), recs=set(recs), topic=None if topic == "All" else topic)
+        tier_names = ["top", "middle", "low"]
+        tiers = tier_col.multiselect("Tier", tier_names, default=tier_names)
+        view = inbox.inbox_view(pending, _date.today(), recs=set(recs), topic=None if topic == "All" else topic,
+                                tiers=set(tiers), decided=decided, follow=follow)
 
         header = f"{view['total']} pending"
         if view["expiring"]:
@@ -375,19 +395,32 @@ elif mode == "Inbox":
 
         cached = load_cached_index() or {"categories": {}}
         papers_by_key = {p["key"]: p for c in cached["categories"].values() for p in c.get("papers", [])}
-        for name, cards in view["groups"]:
-            st.subheader(name)
+        # Likely keeps first, the rest by topic, the unlikely ones folded away but counted.
+        if view["top"]:
+            st.subheader(f"Top picks ({len(view['top'])})")
+            for cand in view["top"]:
+                render_inbox_card(cand, papers_by_key)
+        for name, cards in view["middle_groups"]:
+            st.subheader(f"{name} ({len(cards)})")
             for cand in cards:
                 render_inbox_card(cand, papers_by_key)
+        low_count = sum(len(cards) for _, cards in view["low_groups"])
+        if low_count:
+            with st.expander(f"{low_count} less likely paper{'s' if low_count != 1 else ''}"):
+                for name, cards in view["low_groups"]:
+                    st.subheader(f"{name} ({len(cards)})")
+                    for cand in cards:
+                        render_inbox_card(cand, papers_by_key)
 
         if view["shown"]:
             st.divider()
             shown_ids = [c["id"] for _, cards in view["groups"] for c in cards]
             # The tick belongs to this exact list: change a filter and it has to be given again.
-            sure = st.checkbox(f"Yes, dismiss all {len(shown_ids)} shown",
+            folded = f" ({low_count} of them from the less likely list)" if low_count else ""
+            sure = st.checkbox(f"Yes, dismiss all {len(shown_ids)} shown{folded}",
                                key=f"inbox_dismiss_sure_{inbox.selection_key(shown_ids)}")
             if st.button("Dismiss everything shown", disabled=not sure):
-                done = discovery_keep.dismiss_candidates(shown_ids)
+                done = discovery_keep.dismiss_candidates(shown_ids, bulk=True)
                 count = sum(1 for r in done if r["status"] == "dismissed")
                 st.session_state["inbox_messages"] = [("info", f"Dismissed {count} papers.")]
                 st.rerun()
