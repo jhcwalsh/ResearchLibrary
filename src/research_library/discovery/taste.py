@@ -16,6 +16,8 @@ BULK_WEIGHT = 0.5      # a "dismiss everything shown" dismissal is half a dismis
 TOP_AT = 3.0
 LOW_BELOW = 0.5
 TIERS = ("top", "middle", "low")
+SEED_DECISIONS = 60    # replay: the first decisions only seed the history and are not scored
+MIN_SCORED = 20        # replay: fewer scored decisions than this says nothing
 ARXIV_UP = ("q-fin.PM", "cs.AI")
 ARXIV_DOWN = ("q-fin.MF", "q-fin.ST", "q-fin.CP", "q-fin.PR")
 ARXIV_DOWN_PREFIXES = ("math.", "stat.")
@@ -122,3 +124,18 @@ def rank(cands: list[dict], decided: list[dict], follow: dict) -> list[dict]:
     out.sort(key=lambda c: str(c.get("digest") or ""), reverse=True)
     out.sort(key=lambda c: c["interest"]["points"], reverse=True)
     return out
+
+
+def replay(decided: list[dict], follow: dict, seed: int = SEED_DECISIONS) -> dict | None:
+    """How the tiers would have matched past decisions: each one scored with only the earlier ones.
+
+    `decided` is oldest first. Returns the papers and keeps per tier, or None with too little history.
+    """
+    if len(decided) < seed + MIN_SCORED:
+        return None
+    tiers = {t: {"papers": 0, "kept": 0} for t in TIERS}
+    for i in range(seed, len(decided)):
+        row = tiers[interest(decided[i], decided[:i], follow)["tier"]]
+        row["papers"] += 1
+        row["kept"] += 1 if decided[i].get("kept") else 0
+    return {"scored": len(decided) - seed, "kept": sum(r["kept"] for r in tiers.values()), "tiers": tiers}

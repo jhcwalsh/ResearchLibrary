@@ -20,6 +20,7 @@
 - Build: fix to task 4: the page's cached history of decisions was keyed on an underscore argument, which Streamlit ignores, so it would never have refreshed; renamed, with `tests/test_app_cache.py`.
 - Build: task 5, the Saturday email (`weekly.build_weekly`): Top picks (up to 30) with reasons, Worth a look by topic, Less likely as counts; new subject line. Read from a copy of the Mini's inbox: 11 top picks of 55, about 19 KB of HTML against 257 KB.
 - Build: task 6, the Claude Desktop inbox (`cards.format_inbox`, `get_new_papers` gains `tier`): top picks first, an Interest line on each card, the less likely ones counted.
+- Build: task 7, `research-admin taste` (replays past decisions; on the Mini's history it gives top 64%, middle 37%, low 12% kept, as in the design), a `tiers:` line in the nightly log, and the README. 500 tests pass. Nothing pushed or deployed.
 
 **Why**
 - James said 100 a week is too many and asked for rules drafted from his history. Four rules

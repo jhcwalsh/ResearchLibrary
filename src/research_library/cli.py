@@ -7,6 +7,7 @@ Subcommands:
     contents  Write cited topic summaries for the app's Contents page
     discover  Find new arXiv and SSRN papers in followed topics and write the daily digest
     weekly    Email what is waiting in the discovery inbox (Saturday mornings)
+    taste     Report how well the inbox's top, middle and low tiers have matched past decisions
     nightly   Refresh the library if Zotero changed, then run discover (the Mini's daily job)
     pdfs      Record which papers have a PDF in Zotero (for the app's "has a PDF" filter)
     fulltext  Read and embed the text of PDFs not yet in the full-text search store
@@ -340,6 +341,30 @@ def cmd_weekly(args, log: logging.Logger) -> int:
     return 0
 
 
+def cmd_taste(args, log: logging.Logger) -> int:
+    """Read-only check on the inbox tiers: replay past decisions, then count what is pending now."""
+    from .discovery import store, taste
+    if _inbox_moved(log):
+        return 1
+    decided, follow = store.decided_candidates(), store.load_follow()
+    result = taste.replay(decided, follow)
+    if result is None:
+        needs = taste.SEED_DECISIONS + taste.MIN_SCORED
+        log.info(f"Too little history to check the tiers yet ({len(decided)} decisions; needs {needs}).")
+    else:
+        rows = [(t, result["tiers"][t]["papers"], result["tiers"][t]["kept"]) for t in taste.TIERS]
+        rows.append(("all", result["scored"], result["kept"]))
+        lines = [f"Tiers against past decisions: {result['scored']} decisions scored, each using only the ones before it"]
+        for name, papers, kept in rows:
+            share = f"{round(100 * kept / papers)}%" if papers else "-"
+            lines.append(f"  {name:<8}{papers:>4} papers {kept:>4} kept {share:>5}")
+        log.info("\n".join(lines))
+    ranked = taste.rank(store.pending_candidates(), decided, follow)
+    now = {t: sum(1 for c in ranked if c["interest"]["tier"] == t) for t in taste.TIERS}
+    log.info(f"Pending now: {now['top']} top, {now['middle']} middle, {now['low']} low")
+    return 0
+
+
 def cmd_nightly(args, log: logging.Logger) -> int:
     """The Mini's daily job: refresh, embed and summarise only after a rebuild, note which papers
     have a PDF, read any new PDFs for full-text search, then discover.
@@ -493,6 +518,9 @@ def build_parser() -> argparse.ArgumentParser:
     p_weekly = sub.add_parser("weekly", help="Email what is waiting in the discovery inbox")
     p_weekly.add_argument("--dry-run", action="store_true", help="Print the email and send nothing")
     p_weekly.set_defaults(func=cmd_weekly)
+
+    p_taste = sub.add_parser("taste", help="Report how well the inbox tiers have matched past keep and dismiss decisions")
+    p_taste.set_defaults(func=cmd_taste)
 
     p_pdfs = sub.add_parser("pdfs", help="Record which papers have a PDF in Zotero")
     p_pdfs.set_defaults(func=cmd_pdfs)

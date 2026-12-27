@@ -45,6 +45,7 @@ Claude Desktop config (`%APPDATA%\Claude\claude_desktop_config.json`):
 | `research-admin contents [--force]` | Write the cited topic summaries for the app's Contents page |
 | `research-admin download [--download] [--limit N]` | Find free PDFs for papers that have none (dry run by default) |
 | `research-admin discover [--days N] [--force-queries] [--dry-run]` | Daily paper discovery (below) |
+| `research-admin taste` | Check the inbox's top, middle and low tiers against past decisions: each kept or dismissed paper is scored using only the decisions before it, and the share kept in each tier is printed, with how many pending papers sit in each tier now. Reads only; no model calls |
 | `research-admin abstracts [--apply] [--summaries] [--limit N] [--no-pdf]` | Fill in abstracts that Zotero records lack. Without `--apply` nothing is written to Zotero: each paper with no abstract is looked up on Crossref (by DOI, SSRN id or an exact title match, checked against the authors) and OpenAlex; failing that, Haiku copies the abstract out of the paper's own PDF text, and the copy is kept only if it is found in that text; where the paper prints none, Haiku writes a short summary, labelled as one. The plan goes to `.cache/abstract-backfill-plan.json` to be read. `--apply` writes that plan to Zotero, filling only fields that are still blank (a found DOI too, on item types that have the field) and listing what it set in `.cache/zotero-abstract-backfill-<date>.json`; summaries are written only with `--summaries`, though a DOI found for such a paper is written either way. Afterwards run `refresh --force` and `embed --force` where the index is built, then `pull` on the PC |
 | `research-admin pdfs` | Record which papers have a PDF in Zotero, for the search page's filter (the nightly job does this) |
 | `research-admin fulltext [--limit N]` | Read the text of PDFs from Zotero's full-text index, cut it into passages and embed them, for searching inside the papers. Only papers not yet in the store are read, so the first run does the whole library (about $1 of Voyage calls) and later runs only new papers (the nightly job does this) |
@@ -73,7 +74,8 @@ the Claude Desktop tools below.
 In Claude Desktop:
 
 - "What's new?" calls `get_new_papers`: the inbox of pending papers, grouped by topic, each with an
-  id, summary, fit score, nearest owned papers and a recommendation.
+  id, summary, fit score, nearest owned papers and a recommendation. Top picks come first and
+  the less likely papers are counted; "show me the less likely ones" asks for `tier="low"`.
 - "Keep the second and fourth" calls `keep_new_papers`: files them in Zotero as preprints with the
   topic as a tag, tries to attach the PDF, and folds them into the cached index and embeddings.
 - `dismiss_new_papers` drops the rest; unanswered papers expire after 14 days.
@@ -89,12 +91,26 @@ $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -ExecutionTimeLimit
 Register-ScheduledTask -TaskName "ResearchLibrary Discover" -Action $action -Trigger $trigger -Settings $settings -Description "Daily paper discovery for the research library"
 ```
 
+### Top picks
+
+Every pending paper gets an interest score from four rules (`discovery/taste.py`): how like it
+is to the papers already kept or dismissed (the ten most similar decided papers), Haiku's
+keep or skip verdict, where it is from (journals up, arXiv's maths-heavy sections down), and
+its topic (`lean_up` and `lean_down` phrases in the follow settings). Three points or more is a
+**top pick**, under half a point is **less likely**, the rest sit in the middle. The Inbox page,
+the Saturday email and `get_new_papers` all lead with top picks and fold the less likely papers
+away, counted and one step from view; each card says why it is ranked where it is. The score is
+worked out when the inbox is viewed, so each keep or dismiss changes it. "Dismiss everything
+shown" counts as half a dismissal. Nothing is dismissed automatically, and the nightly pick of
+up to 15 papers is unchanged. `research-admin taste` reports how the tiers have matched past
+decisions. Design: `docs/superpowers/specs/2026-12-26-inbox-top-picks-design.md`.
+
 ### Saturday email
 
 `research-admin weekly` emails what is waiting: the counts, a short written overview of the week's
-new papers (one Haiku call), the papers recommended "keep" with
-links and summaries, the week's other new papers by topic (a link and one line each), what
-expires before the next email, and last week's kept, dismissed and
+new papers (one Haiku call), the top picks in full (up to 30, each with a link, the reasons and
+one line of its summary), the middle tier by topic (a link and one line each), the less likely
+papers as a count per topic, and last week's kept, dismissed and
 expired. It sends through Gmail, so `.env` needs `GMAIL_USER`, `GMAIL_APP_PASSWORD` (a Google
 [app password](https://myaccount.google.com/apppasswords)) and optionally `DIGEST_TO`.
 `research-admin weekly --dry-run` prints the email and sends nothing. No email goes out when

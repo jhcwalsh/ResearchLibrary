@@ -11,7 +11,7 @@ from pathlib import Path
 
 from .. import embeddings
 from ..analysis import CACHE_PATH as INDEX_CACHE_PATH
-from . import scoring, sources, store, summaries
+from . import scoring, sources, store, summaries, taste
 
 WINDOW_FLOOR_DAYS = 1
 WINDOW_CAP_DAYS = 7
@@ -145,6 +145,14 @@ def discover(days: int | None = None, force_queries: bool = False, dry_run: bool
         except Exception as exc:
             step(f"  summary failed for {c['title'][:60]}: {exc}")
             c.update(_failed_summary(exc))
+
+    # How today's papers fall into the tiers the inbox shows. Only a log line: a failure must not stop the run.
+    try:
+        ranked = taste.rank(selected, store.decided_candidates(root), follow)
+        per_tier = {t: sum(1 for c in ranked if c["interest"]["tier"] == t) for t in taste.TIERS}
+        step(f"tiers: {per_tier['top']} top, {per_tier['middle']} middle, {per_tier['low']} low")
+    except Exception as exc:
+        step(f"tiers: could not be worked out ({exc})")
 
     today = now.date().isoformat()
     stats = {"fetched": fetched, "new": len(cands), "scored": len(cands), "shown": len(selected)}

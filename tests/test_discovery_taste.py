@@ -80,3 +80,30 @@ def test_rank_orders_by_points_then_newest_then_fit():
              {"id": "c", "digest": "2026-12-02", "fit": 0.7}, {"id": "d", "digest": "2026-11-01", "recommendation": "keep"}]
     out = taste.rank(cands, [], store.DEFAULTS)
     assert [c["id"] for c in out] == ["d", "c", "b", "a"] and out[0]["interest"]["tier"] == "middle" and "interest" not in cands[0]
+
+
+# ── Replaying the history ────────────────────────────────────────────────────
+
+def _history(n):
+    """Alternating decisions: kept ones are JPM papers Haiku liked, dismissed ones carry nothing."""
+    out = []
+    for i in range(n):
+        if i % 2 == 0:
+            out.append({**_d([1, 0], True), "recommendation": "keep", "venue": "The Journal of Portfolio Management"})
+        else:
+            out.append(_d([0, 1], False))
+    return out
+
+
+def test_replay_scores_each_decision_with_only_the_earlier_ones():
+    out = taste.replay(_history(100), store.DEFAULTS)
+    assert out == {"scored": 40, "kept": 20, "tiers": {"top": {"papers": 20, "kept": 20},
+                                                       "middle": {"papers": 0, "kept": 0},
+                                                       "low": {"papers": 20, "kept": 0}}}
+    assert taste.replay(_history(100), store.DEFAULTS, seed=70)["scored"] == 30
+    assert taste.replay(_history(100), store.DEFAULTS, seed=90) is None, "ten scored decisions say nothing"
+
+
+def test_replay_needs_enough_history():
+    assert taste.replay(_history(79), store.DEFAULTS) is None and taste.replay([], store.DEFAULTS) is None
+    assert taste.replay(_history(80), store.DEFAULTS)["scored"] == 20

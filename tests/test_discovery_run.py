@@ -113,6 +113,35 @@ def test_discover_says_how_many_papers_each_check_caught(tmp_path, monkeypatch):
             "the looser title match caught 1)") in said
 
 
+def _tier_run(tmp_path, monkeypatch, said, dry_run=False):
+    ip, library = _setup(tmp_path)
+    monkeypatch.setenv("UNPAYWALL_EMAIL", "me@example.org")
+    monkeypatch.setattr(run.summaries, "ensure_queries", lambda *a, **k: {"Big": ["q"], "Small": ["q"]})
+    monkeypatch.setattr(run.summaries, "summarize_candidate",
+                        lambda *a, **k: {"summary": "S", "why_it_fits": "W", "recommendation": "keep", "reason": "R"})
+    fetchers = {"arxiv": lambda **kw: [_cand("New A")], "ssrn": lambda **kw: [], "openalex": lambda **kw: []}
+    return run.discover(dry_run=dry_run, progress=said.append, client=object(), now=datetime(2026, 10, 16, 6, 30),
+                        root=tmp_path / "disc", index_path=ip, library=library, fetchers=fetchers,
+                        embed=lambda texts: np.array([[1, 0.2, 0, 0] for _ in texts], dtype=np.float32))
+
+
+def test_discover_logs_how_the_shown_papers_fall_into_tiers(tmp_path, monkeypatch):
+    said = []
+    _tier_run(tmp_path, monkeypatch, said)
+    assert "tiers: 1 top, 0 middle, 0 low" in said      # Haiku: keep (2) + arXiv q-fin.PM (1)
+    dry = []
+    (tmp_path / "dry").mkdir()
+    _tier_run(tmp_path / "dry", monkeypatch, dry, dry_run=True)
+    assert not [m for m in dry if m.startswith("tiers:")], "a dry run has no verdicts to score"
+
+
+def test_discover_carries_on_when_the_tiers_cannot_be_worked_out(tmp_path, monkeypatch):
+    monkeypatch.setattr(run.store, "decided_candidates", lambda root=None: _raise(OSError("ledger unreadable")))
+    said = []
+    out = _tier_run(tmp_path, monkeypatch, said)
+    assert out["digest"] == "2026-10-16" and "tiers: could not be worked out (ledger unreadable)" in said
+
+
 def test_discover_asks_the_followed_journals_and_counts_them(tmp_path, monkeypatch):
     ip, library = _setup(tmp_path)
     asked = {}
