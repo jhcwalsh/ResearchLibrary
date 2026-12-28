@@ -20,8 +20,9 @@
 - Build: fix to task 4: the page's cached history of decisions was keyed on an underscore argument, which Streamlit ignores, so it would never have refreshed; renamed, with `tests/test_app_cache.py`.
 - Build: task 5, the Saturday email (`weekly.build_weekly`): Top picks (up to 30) with reasons, Worth a look by topic, Less likely as counts; new subject line. Read from a copy of the Mini's inbox: 11 top picks of 55, about 19 KB of HTML against 257 KB.
 - Build: task 6, the Claude Desktop inbox (`cards.format_inbox`, `get_new_papers` gains `tier`): top picks first, an Interest line on each card, the less likely ones counted.
-- Build: task 7, `research-admin taste` (replays past decisions; on the Mini's history it gives top 64%, middle 37%, low 12% kept, as in the design), a `tiers:` line in the nightly log, and the README. 500 tests pass. Nothing pushed or deployed.
+- Build: task 7, `research-admin taste` (replays past decisions; on the Mini's history it gives top 64%, middle 37%, low 12% kept, as in the design), a `tiers:` line in the nightly log, and the README. 500 tests pass.
 - Build: after review (a fresh Sonnet reviewer; nothing critical): the like rule now prepares the history once (`taste.prepare`), so 2,000 decisions against 200 papers takes 0.2s, not about 17s. Page re-checked in a browser: 11 top picks, 18 less likely, as the email and `taste` say. Open for James: a paper with no signal at all counts as less likely; deferred minors are in the final message. 502 tests pass.
+- Shipped: pushed and deployed to the Mini on 27 Dec (`8bead48`). Checked there: container up, site answers, `research-admin taste` gives the same tier table on the live history; 12 top, 18 middle, 18 low pending. The live Inbox page was not looked at after sign-in.
 
 **Why**
 - James said 100 a week is too many and asked for rules drafted from his history. Four rules
