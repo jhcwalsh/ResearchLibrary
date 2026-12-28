@@ -1,45 +1,38 @@
 ﻿# Session notes
 
-## 2026-12-26: Weekly email moved to me.com; design for inbox top picks
+## 2026-12-26: Weekly email moved to me.com; inbox top picks built and deployed
 
 **Done**
-- The Saturday email was sent every week but never reached the walsh.nu mailbox: it is in
-  Gmail's Sent folder with no bounce, so that mail server takes it and drops or hides it.
-  Resent this week's by hand to the me.com address, which arrived, then changed `DIGEST_TO`
-  in the Mini's `.env` and restarted the container. Old `.env` saved on the Mini as
+- The Saturday email was sent every week but never reached the walsh.nu mailbox (in Gmail's
+  Sent, no bounce). Resent by hand to the me.com address, which arrived, then changed
+  `DIGEST_TO` in the Mini's `.env`. Old file kept on the Mini as
   `~/papers.env.before-digest-to-20261226` (holds secrets; delete once happy).
-- Counted the nightly log by week: about 1,000 new papers a week fetched, 95 to 100 shown,
-  and last week 95 expired unread.
-- Tested rules against the 227 keep or dismiss decisions on the Mini (analysis scripts are in
-  the session scratchpad, not the repo). Wrote the design:
-  `docs/superpowers/specs/2026-12-26-inbox-top-picks-design.md`. Nothing built yet.
-- Build: task 1 of 7, the interest score (`discovery/taste.py`, `lean_up`/`lean_down` in `store.DEFAULTS`, `tests/test_discovery_taste.py`).
-- Build: task 2, `store.decided_candidates` (past decisions with their papers) and a `bulk` mark on dismiss-all (`store.set_status`, `keep.dismiss_candidates`).
-- Build: task 3, `inbox.inbox_view` gives every card its interest and splits the shown cards into `top`, `middle_groups` and `low_groups`, with a tier filter.
-- Build: task 4, the Inbox page in `app.py`: Top picks first, the low tier in a closed expander, a Tier filter, reasons on each card, dismiss-all marked as bulk. Seen in Chrome on a local copy of the Mini's inbox (6 top picks, 24 folded, filter works); no button pressed.
-- Build: fix to task 4: the page's cached history of decisions was keyed on an underscore argument, which Streamlit ignores, so it would never have refreshed; renamed, with `tests/test_app_cache.py`.
-- Build: task 5, the Saturday email (`weekly.build_weekly`): Top picks (up to 30) with reasons, Worth a look by topic, Less likely as counts; new subject line. Read from a copy of the Mini's inbox: 11 top picks of 55, about 19 KB of HTML against 257 KB.
-- Build: task 6, the Claude Desktop inbox (`cards.format_inbox`, `get_new_papers` gains `tier`): top picks first, an Interest line on each card, the less likely ones counted.
-- Build: task 7, `research-admin taste` (replays past decisions; on the Mini's history it gives top 64%, middle 37%, low 12% kept, as in the design), a `tiers:` line in the nightly log, and the README. 500 tests pass.
-- Build: after review (a fresh Sonnet reviewer; nothing critical): the like rule now prepares the history once (`taste.prepare`), so 2,000 decisions against 200 papers takes 0.2s, not about 17s. Page re-checked in a browser: 11 top picks, 18 less likely, as the email and `taste` say. Open for James: a paper with no signal at all counts as less likely; deferred minors are in the final message. 502 tests pass.
-- Shipped: pushed and deployed to the Mini on 27 Dec (`8bead48`). Checked there: container up, site answers, `research-admin taste` gives the same tier table on the live history; 12 top, 18 middle, 18 low pending. The live Inbox page was not looked at after sign-in.
+- Top picks, from the design and plan in `docs/superpowers/`: `discovery/taste.py` scores each
+  pending paper from four rules into top, middle or low, with reasons. `store.py` collects
+  past decisions and marks dismiss-all as bulk; `inbox.py` splits the view by tier.
+- The Inbox page (`app.py`), the Saturday email (`weekly.py`) and the Claude Desktop inbox
+  (`cards.py`, `handlers.py`, `tools.py`) lead with top picks and fold the low tier away.
+- `research-admin taste` replays past decisions; the nightly log gains a `tiers:` line; README.
+- Pushed and deployed to the Mini on 27 Dec (`8bead48`). 502 tests pass.
 
 **Why**
-- James said 100 a week is too many and asked for rules drafted from his history. Four rules
-  (like what he has kept, Haiku's verdict, source, topic lean) sort papers into top, middle
-  and low: he kept 64%, 37% and 12% of them, against 33% overall.
+- About 100 papers a week were shown and 95 expired unread. On 227 past decisions James kept
+  64% of the top tier, 37% of the middle and 12% of the low, against 33% overall.
+- After review the history is prepared once per ranking (`taste.prepare`): 0.2s, not 17s, at
+  2,000 decisions.
 
 **Broken / unsure**
-- Design approved by James on 26 Dec; build plan written at
-  `docs/superpowers/plans/2026-12-26-inbox-top-picks.md` (seven tasks). Not started. The source and topic rules and the cut-offs were chosen
-  after seeing all the data, so they will do somewhat worse on new papers.
-- 102 of 135 dismissals came in one 12-minute sitting, probably "Dismiss everything shown".
-- A code review found that a failed source logs the full request address, including the
-  contact email, and a failed night pushes the log tail to ntfy. Not fixed.
-- An "AI Digest" email from another app bounced on 6 Dec: addressed to `wealsh.nu`, a typo.
+- The live Inbox page was not looked at after sign-in, and Claude Desktop was not tried; the
+  page was seen in Chrome only on a local copy of the Mini's inbox (11 top picks of 55).
+- Rules and cut-offs were chosen after seeing all the data, so expect them to do a bit worse.
+- A paper with no signal at all lands in "less likely"; James has not said if that is right.
+- Small things left: a `null` lean list in the follow settings would raise; a venue spelled
+  "Social Science Research Network" earns the journal bonus; `app.py` is barely tested.
+- A failed source still logs the request address with the contact email. Not fixed.
 
 **Next**
-- Build top picks from the plan once James has read it and picked how to run it.
+- James checks the top picks on the live Inbox and the first new email on Sat 2 Jan.
+- Run `research-admin taste` on the Mini after a couple of weeks of decisions.
 - Strip the request address from the "source failed" log line.
 
 ## 2026-12-24: OpenAlex gets one retry; the run says what each duplicate check caught
